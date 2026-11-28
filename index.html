@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ede7da">
+  <meta name="description" content="在桌面工坊亲手装上沃尔沃 S90 B5 智雅豪华版的左前轮。">
+  <title>桌面工坊 · 沃尔沃 S90 智雅豪华版</title>
+  <link rel="icon" href="data:,">
+  <script type="module" crossorigin src="./assets/model-CsByeaLA.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/audio-B0zuIqno.js">
+  <link rel="stylesheet" crossorigin href="./assets/model-DDQFoM0r.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand"><span class="badge" aria-hidden="true">S90</span><span>桌面模型工坊</span></div>
+    <button class="sound" id="sound" type="button" aria-pressed="false">声音开启</button>
+  </header>
+
+  <main class="workbench">
+    <section class="exhibit" aria-labelledby="model-title">
+      <div class="model-name">
+        <div><p class="model-type">VOLVO / 收藏模型</p><h1 id="model-title">S90</h1></div>
+        <p class="trim">B5 智雅豪华版<span>48V 轻混 · 左前轮装配</span></p>
+      </div>
+
+      <div class="photo" id="scene" data-stage="ready">
+        <img class="backdrop" src="./model-assets/workbench.webp" alt="深蓝色 S90 模型停在桌面举升台上，左前轮位置露出刹车盘。" fetchpriority="high" draggable="false">
+        <div class="headlight" aria-hidden="true"></div>
+        <button class="socket" id="socket" type="button" aria-label="安装左前轮"><span></span></button>
+        <img id="installed-wheel" class="installed-wheel" src="./model-assets/wheel.webp" alt="" draggable="false" hidden>
+        <div class="glint" id="glint" aria-hidden="true"></div>
+      </div>
+      <div class="exhibit-note">
+        <span><i></i> <span id="caption">待装配 · 左前轮</span></span>
+        <span>桌面模型演示</span>
+      </div>
+    </section>
+
+    <section class="tray" aria-labelledby="stage-title">
+      <div class="tray-heading"><p id="step-name">装入轮组</p><h2 id="stage-title">装上左前轮</h2></div>
+      <p class="guide" id="guide">拖轮胎对位，或点按钮安装。</p>
+
+      <button class="wheel-tray" id="wheel-tray" type="button" aria-label="取出左前轮并安装">
+        <img src="./model-assets/wheel.webp" alt="" draggable="false">
+        <span><strong>左前轮总成</strong><small>19 英寸五辐轮圈<br>255/40 R19</small></span>
+      </button>
+
+      <div class="bolt-panel" id="bolt-panel" hidden>
+        <div class="bolt-panel-head"><strong>紧固进度</strong><span id="bolt-count">0 / 5</span></div>
+        <div class="bolt-grid" id="bolt-grid" aria-label="螺栓交叉紧固"></div>
+      </div>
+      <button class="action" id="action" type="button">安装左前轮</button>
+      <p class="feedback" id="feedback" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+  <img class="carry" id="carry" src="./model-assets/wheel.webp" alt="" draggable="false" hidden>
+</body>
+</html>
