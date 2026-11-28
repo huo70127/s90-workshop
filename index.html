@@ -4,16 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ede7da">
-  <meta name="description" content="在桌面工坊亲手装上沃尔沃 S90 B5 智雅豪华版的左前轮。">
+  <meta name="description" content="在桌面工坊亲手装配沃尔沃 S90 B5 智雅豪华版左前轮与轮毂中心盖。">
   <title>桌面工坊 · 沃尔沃 S90 智雅豪华版</title>
   <link rel="icon" href="data:,">
-  <script type="module" crossorigin src="./assets/model-CsByeaLA.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/audio-B0zuIqno.js">
-  <link rel="stylesheet" crossorigin href="./assets/model-DDQFoM0r.css">
+  <script type="module" crossorigin src="./assets/model-Be5QbA1-.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/audio-Dmf3pQmx.js">
+  <link rel="stylesheet" crossorigin href="./assets/model-DqKKWMK6.css">
 </head>
 <body>
   <header class="masthead">
-    <div class="brand"><span class="badge" aria-hidden="true">S90</span><span>桌面模型工坊</span></div>
+    <a class="brand" href="./" aria-label="S90 桌面模型工坊"><span class="badge" aria-hidden="true">S90</span><span>桌面模型工坊</span></a>
     <button class="sound" id="sound" type="button" aria-pressed="false">声音开启</button>
   </header>
 
@@ -29,6 +29,8 @@
         <div class="headlight" aria-hidden="true"></div>
         <button class="socket" id="socket" type="button" aria-label="安装左前轮"><span></span></button>
         <img id="installed-wheel" class="installed-wheel" src="./model-assets/wheel.webp" alt="" draggable="false" hidden>
+        <button class="cap-socket" id="cap-socket" type="button" aria-label="压入轮毂中心盖" hidden><span></span></button>
+        <img class="installed-cap" id="installed-cap" src="./model-assets/volvo-cap.svg" alt="" draggable="false" hidden>
         <div class="glint" id="glint" aria-hidden="true"></div>
       </div>
       <div class="exhibit-note">
@@ -44,6 +46,11 @@
       <button class="wheel-tray" id="wheel-tray" type="button" aria-label="取出左前轮并安装">
         <img src="./model-assets/wheel.webp" alt="" draggable="false">
         <span><strong>左前轮总成</strong><small>19 英寸五辐轮圈<br>255/40 R19</small></span>
+      </button>
+
+      <button class="cap-tray" id="cap-tray" type="button" hidden>
+        <img src="./model-assets/volvo-cap.svg" alt="" draggable="false">
+        <span><strong>轮毂中心盖</strong><small>轻按压入 · 最后一步</small></span>
       </button>
 
       <div class="bolt-panel" id="bolt-panel" hidden>
