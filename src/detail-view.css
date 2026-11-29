@@ -21,6 +21,43 @@
 .detail-controls output { align-self: center; min-height: 1.5em; font-variant-numeric: tabular-nums; }
 #lamp-toggle[aria-pressed="true"] { color: #f6dfb8; border-color: #ac8c60; background: #443a2b; }
 .reference p { margin: 0; padding: 10px 13px; }
+#assembly-enter,
+#assembly-action { background: #e5c08a; border-color: #e5c08a; color: #26231b; font-weight: 650; }
+#assembly-enter { grid-column: 1 / -1; justify-self: stretch; margin-top: 4px; }
+.comparison.is-assembling { grid-template-columns: minmax(0, 1.9fr) minmax(275px, 1fr); }
+.is-assembling .detail-controls, .is-assembling .reference { display: none; }
+.is-assembling .detail-stage { aspect-ratio: 4 / 3; }
+.is-assembling canvas { touch-action: pan-y; cursor: grab; }
+.is-assembling canvas:active { cursor: grabbing; }
+#assembly-hotspot {
+  position: absolute; z-index: 1; translate: -50% -50%; min-width: 44px; min-height: 44px;
+  padding-inline: 10px; border: 1px solid #b5e8c9; border-radius: 22px;
+  color: #ecf6e6; background: #24382ded; box-shadow: 0 0 0 3px #b5e8c943;
+}
+#assembly-panel { padding: 14px; }
+.assembly-overview { display: flex; justify-content: space-between; gap: 10px; color: var(--muted); font-size: .76rem; }
+.assembly-overview span:first-child { color: #e5c08a; }
+#assembly-step { display: block; padding: 9px 0 0; font-size: 1.25rem; }
+#assembly-guide, #assembly-feedback { margin: 8px 0 12px; line-height: 1.5; font-size: .85rem; }
+#assembly-guide { color: var(--muted); }
+#assembly-feedback { min-height: 1.26rem; color: #e7cb9e; }
+#assembly-feedback[data-ready="true"] { color: #b6e5c7; }
+#assembly-action { width: 100%; }
+#assembly-inputs { display: grid; gap: 9px; }
+.assembly-dial label { display: flex; justify-content: space-between; font-size: .85rem; }
+.assembly-dial output { color: #f1d2a1; font-variant-numeric: tabular-nums; }
+.assembly-range {
+  display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 9px; align-items: center;
+  min-width: 0; border: 0; margin: 0; padding: 0;
+}
+.assembly-range input { width: 100%; height: 44px; min-width: 0; margin: 0; accent-color: #e5c08a; }
+.assembly-dial small { display: block; margin-top: 1px; color: var(--muted); font-size: .75rem; }
+.assembly-tools, .assembly-bolts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.assembly-tools { margin-top: 12px; }
+.assembly-tools button, .assembly-bolts button, .assembly-range button { padding: 0 5px; background: #31332a; color: #eee4d0; border-color: #a6926f69; }
+.assembly-bolts button[data-active="true"] { color: #d9f1df; background: #284337; border-color: #8cb89c; }
+.assembly-checklist { margin: 0; padding-left: 1.3em; color: #b6e5c7; font-size: .87rem; line-height: 1.8; }
 @media (max-width: 670px) {
-  .comparison { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .comparison, .comparison.is-assembling { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  #assembly-panel { padding: 12px; }
 }

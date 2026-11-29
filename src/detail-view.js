@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { buildDeskLamp, buildWorkbench } from './scene.js'
+import { connectAssembly } from './detail-assembly.js'
 import carUrl from './models/s90-detail.glb?url'
 import brassRoughnessUrl from './textures/brass-roughness.webp'
 import powderRoughnessUrl from './textures/powder-roughness.webp'
@@ -122,6 +123,7 @@ function makeLift(scene, cradle, refresh) {
   const steel = new THREE.MeshStandardMaterial({ color: 0xc7c7c2, metalness: .88, roughness: .22 })
   const housing = new THREE.MeshStandardMaterial({ color: 0x38383a, metalness: .75, roughness: .34 })
   const pads = new THREE.MeshStandardMaterial({ color: 0x1c1d1d, roughness: .83 })
+  const extensions = []
   function rail(parent, width, height, length, material, x, y, z) {
     const radius = Math.min(.012, height * .18, length * .18)
     const mesh = new THREE.Mesh(new RoundedBoxGeometry(width, height, length, 2, radius), material)
@@ -139,6 +141,12 @@ function makeLift(scene, cradle, refresh) {
       const anchor = new THREE.Mesh(new THREE.CylinderGeometry(.029, .029, .023, 6), steel)
       anchor.position.set(x, .149, z)
       scene.add(anchor)
+    }
+    for (const x of [-.98, 1.09]) {
+      const sleeve = rail(scene, .123, .25, .126, enamel, x, .249, z)
+      const slide = rail(scene, .080, 1, .079, steel, x, 0, z)
+      const latch = rail(scene, .121, .052, .14, housing, x, .358, z)
+      extensions.push({ sleeve, slide, latch })
     }
     for (const direction of [-1, 1]) {
       const brace = rail(scene, 2.04, .097, .095, enamel, 0, .25, z + direction * .05)
@@ -165,6 +173,14 @@ function makeLift(scene, cradle, refresh) {
     piston.position.set(x, .251, .705)
     piston.castShadow = piston.receiveShadow = true
     scene.add(piston)
+  }
+  return () => {
+    const length = Math.max(0, cradle.position.y - .105 - .29)
+    for (const { sleeve, slide, latch } of extensions) {
+      sleeve.visible = slide.visible = latch.visible = length > .065
+      slide.position.y = .29 + length / 2
+      slide.scale.y = length
+    }
   }
 }
 
@@ -349,7 +365,8 @@ async function start() {
   const cradle = new THREE.Group()
   cradle.position.set(0, .435, -.61)
   scene.add(cradle)
-  makeLift(scene, cradle, requestDraw)
+  const positionLift = makeLift(scene, cradle, requestDraw)
+  positionLift()
   const canvas = renderer.domElement
   const gl = renderer.getContext()
   const maxSide = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)
@@ -365,6 +382,9 @@ async function start() {
   let contextLost = false
   let lastAngle = null
   let lastSize = ''
+  let assembly
+  let lastAssembly = false
+  let lastShadow = 0
 
   function requestDraw() {
     if (ready && !contextLost && scheduledFrame === null) scheduledFrame = requestAnimationFrame(draw)
@@ -373,10 +393,6 @@ async function start() {
   function draw(now) {
     scheduledFrame = null
     if (contextLost) return
-    const width = stage.clientWidth
-    const height = stage.clientHeight
-    if (!width || !height) return
-
     if (animation) {
       // Bound the time step so a slow frame still shows the tilt between its endpoints.
       animation.elapsed += Math.min(now - (animation.previous ?? now), 120)
@@ -392,7 +408,20 @@ async function start() {
       lastAngle = currentAngle
     }
 
-    const requested = animation ? 1.5 : selectedRatio
+    const assemblyMoving = assembly.frame(now)
+    const assembling = assembly.active
+    if (assembling || lastAssembly) {
+      positionLift()
+      if (!assemblyMoving || now - lastShadow > 230) {
+        renderer.shadowMap.needsUpdate = true
+        lastShadow = now
+      }
+    }
+    lastAssembly = assembling
+    const width = stage.clientWidth
+    const height = stage.clientHeight
+    if (!width || !height) return
+    const requested = animation || assemblyMoving ? 1.5 : assembling ? Math.min(2, selectedRatio) : selectedRatio
     const ratio = Math.min(requested, Math.sqrt(4_300_000 / (width * height)), maxSide / Math.max(width, height))
     const size = `${width}/${height}/${ratio}`
     if (size !== lastSize) {
@@ -403,8 +432,9 @@ async function start() {
       readout.textContent = `${canvas.width} × ${canvas.height} · ${pixels.replace(/\.0$/, '')} 倍像素（比 1.5× 档）`
       lastSize = size
     }
+    assembly.positionHotspot()
     renderer.render(scene, camera)
-    if (animation) requestDraw()
+    if (animation || assemblyMoving) requestDraw()
   }
 
   let vehicle
@@ -424,6 +454,12 @@ async function start() {
   cradle.add(car)
   addDoorMouldings(cradle)
   addVisibleRotorFace(cradle)
+  assembly = connectAssembly({
+    canvas, scene, car, cradle, camera, refresh: requestDraw, reducedMotion,
+    flatten(motion) {
+      setLiftAngle(0, motion)
+    }
+  })
 
   quality.addEventListener('change', event => {
     selectedRatio = Number(event.target.value)
@@ -441,30 +477,34 @@ async function start() {
     lampToggle.textContent = lampOn ? '台灯开' : '台灯关'
     requestDraw()
   })
-  lift.addEventListener('click', () => {
-    angleTarget = angleTarget === 0 ? maximumAngle : 0
+  function setLiftAngle(angle, motion) {
+    angleTarget = angle
     lift.setAttribute('aria-pressed', String(angleTarget > 0))
     lift.textContent = angleTarget > 0 ? '放平车身' : '掀起车身'
-    if (reducedMotion.matches) {
+    if (!motion || currentAngle === angleTarget) {
       animation = null
       currentAngle = angleTarget
     } else {
       animation = { angle: currentAngle, elapsed: 0, previous: null }
     }
     requestDraw()
-  })
+  }
+  lift.addEventListener('click', () => setLiftAngle(angleTarget === 0 ? maximumAngle : 0, !reducedMotion.matches))
   canvas.addEventListener('webglcontextlost', event => {
     event.preventDefault()
     contextLost = true
     status.textContent = '3D 渲染已暂停，请刷新页面。'
     status.hidden = false
     quality.disabled = lift.disabled = lampToggle.disabled = true
+    assembly.stop()
   })
   stage.prepend(canvas)
   ready = true
   status.hidden = true
   quality.disabled = lift.disabled = lampToggle.disabled = false
+  document.querySelector('#assembly-enter').disabled = false
   new ResizeObserver(requestDraw).observe(stage)
+  if (new URLSearchParams(location.search).get('assembly') === '1') assembly.begin()
   requestDraw()
 }
 

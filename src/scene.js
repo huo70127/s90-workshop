@@ -227,7 +227,7 @@ function buildRearAxle(axle) {
   return links
 }
 
-function buildAxle(parent, rear) {
+export function buildAxle(parent, rear) {
   const axle = group(parent)
   const links = rear ? buildRearAxle(axle) : []
   if (!rear) buildFrontAxle(axle)
@@ -280,7 +280,20 @@ function buildScissorArm(member) {
   }
 }
 
-function buildCart(scene) {
+export function buildFrontMounts(parent) {
+  for (const [x, z] of mountingPoints) {
+    const depth = z > 0 ? .127 : .093
+    ring(parent, .218, .103, depth, edge, x, .18, z)
+    ring(parent, .201, .093, .017, steel, x, .18, z)
+  }
+  for (const x of [-1.13, 1.13]) {
+    beam(parent, [x, .29, -.83], [x, .63, .77], .22, .14, dark)
+    ring(parent, .106, .065, .24, steel, x, .25, 0)
+    ring(parent, .085, .064, .015, mint, x, .25, 0)
+  }
+}
+
+export function buildCart(scene) {
   const cart = group(scene)
   const wheels = []
   for (const x of [-.82, .82]) {
@@ -494,7 +507,7 @@ function buildChassis(scene) {
   return [front, rear]
 }
 
-function setBolts(bolts, progress) {
+export function setBolts(bolts, progress) {
   bolts.forEach((bolt, i) => {
     const value = progress[i]
     bolt.visible = value > 0
