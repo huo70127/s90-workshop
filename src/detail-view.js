@@ -229,8 +229,23 @@ function addVisibleRotorFace(cradle) {
   const geometry = new THREE.ExtrudeGeometry(face, {
     depth: .008, bevelSize: .003, bevelThickness: .002, bevelSegments: 2, curveSegments: 24
   })
+  const uv = geometry.getAttribute('uv')
+  for (let index = 0; index < uv.count; index++) {
+    uv.setXY(index, .5 + uv.getX(index) / .452, .5 + uv.getY(index) / .452)
+  }
+  const image = Object.assign(document.createElement('canvas'), { width: 96, height: 96 })
+  const paint = image.getContext('2d')
+  const rings = paint.createImageData(image.width, image.height)
+  for (let y = 0; y < image.height; y++) {
+    for (let x = 0; x < image.width; x++) {
+      const radius = Math.hypot(x - 47.5, y - 47.5)
+      const roughness = 187 + 28 * Math.cos(radius * 2.7) + 18 * Math.cos(radius * .55)
+      rings.data.set([roughness, roughness, roughness, 255], (y * image.width + x) * 4)
+    }
+  }
+  paint.putImageData(rings, 0, 0)
   const material = new THREE.MeshPhysicalMaterial({
-    color: 0xc3bcb0, metalness: .64, roughness: .32, anisotropy: .31
+    color: 0xc3bcb0, metalness: .69, roughness: .46, roughnessMap: new THREE.CanvasTexture(image), anisotropy: .36
   })
   const rotor = new THREE.Mesh(geometry, material)
   rotor.position.set(-1.613, .204, 1.437)
@@ -282,7 +297,7 @@ async function start() {
   scene.environmentIntensity = 1
   let lampOn = true
   const bench = buildWorkbench(scene, () => {
-    if (bench.map) bench.color.set(0xccc1b1)
+    if (bench.map) bench.color.setRGB(.92, .88, .75)
     requestDraw()
   }, { width: 12, depth: 6.2, x: .44, z: -.64, yaw: -.60, grain: Math.PI / 2 })
   bench.clearcoat = .24
