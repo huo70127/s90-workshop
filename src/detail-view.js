@@ -4,8 +4,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { buildDeskLamp, buildWorkbench } from './scene.js'
 import carUrl from './models/s90-detail.glb?url'
-import walnutUrl from './textures/studio-walnut.webp'
-import enamelRoughnessUrl from './textures/powder-roughness.webp'
+import brassRoughnessUrl from './textures/brass-roughness.webp'
+import powderRoughnessUrl from './textures/powder-roughness.webp'
 import './car-viewer.css'
 import './detail-view.css'
 
@@ -46,10 +46,10 @@ function studioReflections(renderer, lampRig) {
   const capturePoint = new THREE.Vector3(0, .95, 0)
   const panels = [
     // Long reflectors cover the hood and both doors at the reference camera angle.
-    { position: [4.35, 3.67, 5.6], size: [13, .20], color: 0xeaf2fa, intensity: 7.2, yaw: Math.PI, spill: .20 },
+    { position: [4.35, 3.67, 5.6], size: [13, .24], color: 0xf1f5fa, intensity: 7.8, yaw: Math.PI, spill: .12 },
     { position: [3.9, 1.22, 5.8], size: [12.6, .95], color: 0xdde5ec, intensity: 1.28, yaw: Math.PI },
-    { position: [2.05, .15, 5.45], size: [13, .85], color: 0xe3e7e8, intensity: 1.62, yaw: Math.PI },
-    { position: [-6.0, .97, -5.0], size: [5.3, 2.18], color: 0xffeee0, intensity: 5.85, yaw: .72 },
+    { position: [2.05, .15, 5.45], size: [13, .85], color: 0xe2e6e8, intensity: 1.55, yaw: Math.PI },
+    { position: [-6.0, .97, -5.0], size: [5.3, 2.1], color: 0xf6eee5, intensity: 5.25, yaw: .72 },
     { position: [1.8, 4.6, -2.6], size: [5.2, .37], color: 0xffcd97, intensity: 4.0, yaw: -.35, spill: .38 },
   ]
   const softboxes = panels.map(({ position, size, color, intensity, yaw, roll = 0 }) => {
@@ -81,14 +81,21 @@ function studioReflections(renderer, lampRig) {
   panels.forEach(({ intensity, spill = 0 }, index) => {
     if (spill) softboxes[index].color.lerp(lampRig.bulbLight.color.clone().multiplyScalar(intensity * 1.16), spill)
   })
-  // Use the reflected light from the tabletop as a broad warm source on the body.
+  // Capture the matching shade opening and the lit wood beneath it in the same reflection map.
+  const opening = lampRig.head.getWorldPosition(new THREE.Vector3())
   const aim = lampRig.bulbLight.target.getWorldPosition(new THREE.Vector3())
+  const direction = aim.clone().sub(opening).normalize()
+  const source = new THREE.Mesh(new THREE.CircleGeometry(.48, 48), new THREE.MeshBasicMaterial({
+    color: lampRig.bulbLight.color.clone().multiplyScalar(3.05), map: diffusion, transparent: true, depthWrite: false
+  }))
+  source.position.copy(opening).addScaledVector(direction, .027)
+  source.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), direction)
   const bounce = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 2.18), new THREE.MeshBasicMaterial({
-    color: new THREE.Color(0xffcf9d).multiplyScalar(.84), map: diffusion, transparent: true, depthWrite: false
+    color: new THREE.Color(0xffb876).multiplyScalar(1.08), map: diffusion, transparent: true, depthWrite: false
   }))
   bounce.position.set(aim.x - .32, .011, aim.z + .12)
   bounce.rotation.x = -Math.PI / 2
-  room.add(bounce)
+  room.add(source, bounce)
   const lit = generator.fromScene(room, .008, .1, 24, { position: capturePoint })
   generator.dispose()
   diffusion.dispose()
@@ -99,85 +106,65 @@ function studioReflections(renderer, lampRig) {
   return { lit, unlit }
 }
 
-function makeLift(scene, cradle, refresh) {
-  const enamel = new THREE.MeshPhysicalMaterial({
-    color: 0xe3a326, metalness: .30, roughness: .40, clearcoat: .53, clearcoatRoughness: .19, envMapIntensity: 1.22
-  })
-  new THREE.TextureLoader().load(enamelRoughnessUrl, map => {
-    enamel.roughnessMap = map
-    enamel.needsUpdate = true
+function applyRoughnessMap(material, url, refresh) {
+  new THREE.TextureLoader().load(url, map => {
+    material.roughnessMap = map
+    material.needsUpdate = true
     refresh()
   })
-  const steel = new THREE.MeshStandardMaterial({ color: 0xd0cbc0, metalness: .83, roughness: .21, envMapIntensity: 1.38 })
-  const housing = new THREE.MeshStandardMaterial({ color: 0x333638, metalness: .67, roughness: .29, envMapIntensity: 1.32 })
-  const rubber = new THREE.MeshStandardMaterial({ color: 0x191818, roughness: .78 })
+}
+
+function makeLift(scene, cradle, refresh) {
+  const enamel = new THREE.MeshPhysicalMaterial({
+    color: 0xcb902c, metalness: .32, roughness: .47, clearcoat: .29, clearcoatRoughness: .21, envMapIntensity: 1.18
+  })
+  applyRoughnessMap(enamel, powderRoughnessUrl, refresh)
+  const steel = new THREE.MeshStandardMaterial({ color: 0xc7c7c2, metalness: .88, roughness: .22 })
+  const housing = new THREE.MeshStandardMaterial({ color: 0x38383a, metalness: .75, roughness: .34 })
+  const pads = new THREE.MeshStandardMaterial({ color: 0x1c1d1d, roughness: .83 })
   function rail(parent, width, height, length, material, x, y, z) {
-    const radius = Math.min(.012, height * .15, length * .15)
+    const radius = Math.min(.012, height * .18, length * .18)
     const mesh = new THREE.Mesh(new RoundedBoxGeometry(width, height, length, 2, radius), material)
     mesh.position.set(x, y, z)
     mesh.castShadow = mesh.receiveShadow = true
     parent.add(mesh)
     return mesh
   }
-  function turned(parent, radius, length, material, x, y, z) {
-    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 28), material)
-    mesh.position.set(x, y, z)
-    mesh.castShadow = mesh.receiveShadow = true
-    parent.add(mesh)
-    return mesh
-  }
-  const links = []
-  const linkLength = .69
 
   for (const z of [-.61, .61]) {
-    const outside = Math.sign(z)
-    rail(scene, 2.76, .087, .16, enamel, 0, .090, z)
+    rail(scene, 2.76, .10, .16, enamel, 0, .09, z)
     for (const x of [-1.27, 1.27]) {
-      turned(scene, .105, .034, rubber, x, .017, z)
-      turned(scene, .067, .041, steel, x, .048, z)
+      rail(scene, .26, .04, .25, pads, x, .02, z)
+      rail(scene, .31, .11, .15, enamel, x * .9, .19, z)
+      const anchor = new THREE.Mesh(new THREE.CylinderGeometry(.029, .029, .023, 6), steel)
+      anchor.position.set(x, .149, z)
+      scene.add(anchor)
     }
-    for (const station of [-.88, .88]) {
-      for (const direction of [-1, 1]) {
-        const hingeZ = z + direction * .034
-        const base = new THREE.Vector3(station - direction * .321, .147, hingeZ)
-        const guide = new THREE.Vector3(0, -.100, hingeZ + .61)
-        const beam = rail(scene, linkLength, .072, .064, enamel, 0, 0, 0)
-        const fixedPin = turned(scene, .027, .018, steel, base.x, base.y, base.z + outside * .047)
-        const slidingPin = turned(scene, .024, .017, steel, 0, 0, 0)
-        fixedPin.rotation.x = slidingPin.rotation.x = Math.PI / 2
-        links.push({ base, guide, beam, slidingPin, direction, outside })
-      }
+    for (const direction of [-1, 1]) {
+      const brace = rail(scene, 2.04, .097, .095, enamel, 0, .25, z + direction * .05)
+      brace.rotation.z = direction * .117
     }
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(.045, .045, .16, 24), steel)
+    pin.rotation.x = Math.PI / 2
+    pin.position.set(0, .25, z * 1.05)
+    scene.add(pin)
     rail(cradle, 3.21, .105, .19, enamel, 0, -.0525, z + .61)
     for (const x of [-1.52, 1.52]) {
       rail(cradle, .18, .10, .195, housing, x, -.0525, z + .61)
+      rail(cradle, .18, .024, .19, pads, x, .012, z + .61)
     }
   }
   rail(scene, .16, .10, 1.32, enamel, -.94, .09, 0)
   rail(scene, .16, .10, 1.32, enamel, .94, .09, 0)
   rail(cradle, .22, .085, 1.36, enamel, -.87, -.051, .61)
   rail(cradle, .22, .085, 1.36, enamel, .87, -.051, .61)
-  for (const [radius, length, x, material] of [[.062, .60, -.27, housing], [.069, .046, .014, steel],
-    [.029, .57, .31, steel], [.041, .071, .58, housing], [.053, .037, -.56, steel]]) {
-    const piston = turned(scene, radius, length, material, x, .232 + x * .032, .549)
+  for (const [radius, length, x, material] of [[.064, .68, -.23, housing], [.03, .63, .4, steel],
+    [.068, .048, .096, steel], [.052, .043, -.55, steel], [.045, .047, .64, housing]]) {
+    const piston = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 24), material)
     piston.rotation.z = Math.PI / 2
-  }
-
-  const upper = new THREE.Vector3()
-  const span = new THREE.Vector3()
-  const axis = new THREE.Vector3(1, 0, 0)
-  return () => {
-    cradle.updateWorldMatrix(true, false)
-    for (const { base, guide, beam, slidingPin, direction, outside } of links) {
-      upper.copy(guide).applyMatrix4(cradle.matrixWorld)
-      const rise = upper.y - base.y
-      const offset = upper.z - base.z
-      upper.x = base.x + direction * Math.sqrt(Math.max(0, linkLength ** 2 - rise ** 2 - offset ** 2))
-      beam.position.copy(base).lerp(upper, .5)
-      beam.quaternion.setFromUnitVectors(axis, span.subVectors(upper, base).normalize())
-      slidingPin.position.copy(upper)
-      slidingPin.position.z += outside * .043
-    }
+    piston.position.set(x, .251, .705)
+    piston.castShadow = piston.receiveShadow = true
+    scene.add(piston)
   }
 }
 
@@ -191,12 +178,14 @@ function setCarFinish(car) {
       case 'Workshop Midnight blue':
         material.color.set(0x0d2d3d)
         material.metalness = .60
-        material.roughness = .164
+        material.roughness = .153
         material.clearcoat = .98
-        material.clearcoatRoughness = .059
+        material.clearcoatRoughness = .052
         break
       case 'Workshop Polished steel':
-        material.roughness = .245
+        material.color.set(0xe1e2de)
+        material.roughness = .205
+        material.envMapIntensity = 1.19
         break
       case 'Workshop Smoke glass':
         material.color.set(0x38474a)
@@ -204,25 +193,24 @@ function setCarFinish(car) {
         material.roughness = .097
         break
       case 'Workshop Grille chrome':
-        material.envMapIntensity = 1.55
-        material.roughness = .152
+        material.color.set(0xe3e3de)
+        material.roughness = .15
+        material.envMapIntensity = 1.53
         break
       case 'Workshop Grille slat chrome':
-        material.color.set(0xe7dfd0)
-        material.metalness = .78
-        material.roughness = .132
-        material.envMapIntensity = 1.72
-        break
-      case 'Workshop Body chrome':
-        material.color.set(0xf0e9df)
-        material.roughness = .127
-        material.envMapIntensity = 1.68
+        material.color.set(0xdedbd1)
+        material.metalness = .76
+        material.roughness = .151
+        material.envMapIntensity = 1.59
         break
       case 'Workshop Front seat upholstery':
       case 'Workshop Rear seat upholstery':
-        material.color.set(0xd2b692)
-        material.roughness = .64
-        material.envMapIntensity = .77
+        material.color.set(0xe0c4a2)
+        material.roughness = .49
+        material.normalScale.multiplyScalar(1.22)
+        material.clearcoat = .12
+        material.clearcoatRoughness = .43
+        material.envMapIntensity = .90
         break
       case 'Workshop Console trim':
       case 'Workshop Front door trim':
@@ -243,7 +231,9 @@ function setCarFinish(car) {
 }
 
 function addDoorMouldings(cradle) {
-  const chrome = new THREE.MeshStandardMaterial({ color: 0xe3ded5, metalness: .84, roughness: .14, envMapIntensity: 1.48 })
+  const chrome = new THREE.MeshStandardMaterial({
+    color: 0xe6e5e0, metalness: .84, roughness: .143, envMapIntensity: 1.44
+  })
   for (const side of [-1, 1]) {
     for (const ends of [[-1.13, .084], [.109, .99]]) {
       const points = ends.map(x => new THREE.Vector3(x, .116, .61 + side * .897))
@@ -311,7 +301,6 @@ async function start() {
   key.position.set(-3.2, 6, 3.6)
   key.castShadow = true
   key.shadow.mapSize.set(1536, 1536)
-  key.shadow.radius = 3.1
   key.shadow.normalBias = .022
   key.shadow.bias = -.00015
   Object.assign(key.shadow.camera, { left: -4.7, right: 4.7, top: 3.8, bottom: -3.8, far: 19 })
@@ -319,30 +308,48 @@ async function start() {
   scene.add(key)
 
   const lampRig = buildDeskLamp(scene, { reach: .67, studio: true, aim: [1, -.04, -1.62] })
-  const { lamp, bulbLight, globe, enamel } = lampRig
+  const { lamp, bulbLight, globe, enamel, finish, armFinish } = lampRig
+  finish.color.set(0xc79a59)
+  finish.roughness = .46
+  finish.clearcoat = .09
+  finish.anisotropy = .28
+  finish.envMapIntensity = 1.15
+  applyRoughnessMap(finish, brassRoughnessUrl, requestDraw)
+  armFinish.color.set(0xc28f4d)
+  armFinish.roughness = .29
+  armFinish.envMapIntensity = .91
   lamp.position.set(4.26, 0, -1.08)
   lamp.rotation.y = 2.9
   lamp.scale.setScalar(.82)
   lamp.updateMatrixWorld(true)
   const lampPower = bulbLight.intensity
   const liningGlow = enamel.emissiveIntensity
+  // The spotlight still lights the tabletop. Keep the reflected fill away from the door seams.
+  const bounceLight = new THREE.PointLight(0xffdfbb, .24, 3.4, 2)
+  bounceLight.position.copy(bulbLight.target.getWorldPosition(new THREE.Vector3()))
+  bounceLight.position.x += .32
+  bounceLight.position.y = .18
+  scene.add(bounceLight)
+  const bouncePower = bounceLight.intensity
+
   const reflections = studioReflections(renderer, lampRig)
   scene.environment = reflections.lit.texture
   scene.environmentIntensity = 1
   let lampOn = true
-  const bench = buildWorkbench(scene, requestDraw, {
-    width: 12, depth: 6.2, x: .44, z: -.64, yaw: -.60, grain: Math.PI / 2, albedo: walnutUrl
-  })
-  bench.clearcoat = .38
-  bench.clearcoatRoughness = .365
-  bench.envMapIntensity = .66
-  bench.specularIntensity = .46
-  bench.normalScale.setScalar(.62)
+  const bench = buildWorkbench(scene, () => {
+    if (bench.map) bench.color.setRGB(1.34, 1.65, 1.71)
+    requestDraw()
+  }, { width: 12, depth: 6.2, x: .44, z: -.64, yaw: -.60, grain: Math.PI / 2 })
+  bench.clearcoat = .34
+  bench.clearcoatRoughness = .39
+  bench.envMapIntensity = .70
+  bench.specularIntensity = .45
+  bench.normalScale.setScalar(.66)
 
   const cradle = new THREE.Group()
   cradle.position.set(0, .435, -.61)
   scene.add(cradle)
-  const updateLiftLinks = makeLift(scene, cradle, requestDraw)
+  makeLift(scene, cradle, requestDraw)
   const canvas = renderer.domElement
   const gl = renderer.getContext()
   const maxSide = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)
@@ -380,7 +387,6 @@ async function start() {
     }
     if (currentAngle !== lastAngle) {
       cradle.rotation.x = -THREE.MathUtils.degToRad(currentAngle)
-      updateLiftLinks()
       if (!animation) renderer.shadowMap.needsUpdate = true
       angleLabel.textContent = `${Math.round(currentAngle)}°`
       lastAngle = currentAngle
@@ -427,6 +433,7 @@ async function start() {
     lampOn = !lampOn
     scene.environment = (lampOn ? reflections.lit : reflections.unlit).texture
     bulbLight.intensity = lampOn ? lampPower : 0
+    bounceLight.intensity = lampOn ? bouncePower : 0
     enamel.emissiveIntensity = lampOn ? liningGlow : 0
     globe.material.color.set(lampOn ? 0xfff2d9 : 0xb1a79b)
     stage.dataset.lamp = lampOn ? 'on' : 'off'

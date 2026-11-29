@@ -355,7 +355,7 @@ function createContactShadows(scene, bays) {
 }
 
 export function buildWorkbench(scene, refresh, {
-  width = 11.7, depth = 15.8, x = 0, z = -axleSpacing / 2, yaw = 0, grain = 0, albedo = worktopUrl
+  width = 11.7, depth = 15.8, x = 0, z = -axleSpacing / 2, yaw = 0, grain = 0
 } = {}) {
   const worktop = new T.MeshPhysicalMaterial({
     color: 0x88745c, roughness: 1, envMapIntensity: .25, specularIntensity: .21,
@@ -366,7 +366,7 @@ export function buildWorkbench(scene, refresh, {
   bench.castShadow = false
   bench.rotation.y = yaw
   const maps = {
-    map: albedo,
+    map: worktopUrl,
     normalMap: worktopNormalUrl,
     roughnessMap: worktopRoughnessUrl
   }
@@ -401,6 +401,7 @@ export function buildDeskLamp(scene, { reach = 0, studio = false, aim = [1.95, -
   const finish = studio ? new T.MeshPhysicalMaterial({
     color: 0xc59a5e, metalness: 1, roughness: .27, clearcoat: .24, clearcoatRoughness: .23
   }) : brass
+  const armFinish = studio ? finish.clone() : finish
   const hardware = studio ? metal(0x9f703f, .92, .30) : bronze
   cylinder(lamp, .418, .063, dark, 0, .0315, 0, 48)
   if (studio) {
@@ -417,8 +418,8 @@ export function buildDeskLamp(scene, { reach = 0, studio = false, aim = [1.95, -
   const hinge = [-.28, 1.98, -.11]
   const hingeTop = [.26 + reach, studio ? 2.77 : 2.97, -.17]
   for (const x of [-.036, .036]) {
-    beam(lamp, [x, .63, 0], [hinge[0] + x, hinge[1], hinge[2]], .039, .055, finish)
-    beam(lamp, [hinge[0] + x, hinge[1], hinge[2]], [hingeTop[0] + x, hingeTop[1], hingeTop[2]], .039, .054, finish)
+    beam(lamp, [x, .63, 0], [hinge[0] + x, hinge[1], hinge[2]], .039, .055, armFinish)
+    beam(lamp, [hinge[0] + x, hinge[1], hinge[2]], [hingeTop[0] + x, hingeTop[1], hingeTop[2]], .039, .054, armFinish)
   }
   cylinder(lamp, .103, .17, hardware, ...hinge, 24).rotation.z = Math.PI / 2
   cylinder(lamp, .056, .205, finish, ...hinge, 12).rotation.z = Math.PI / 2
@@ -478,7 +479,7 @@ export function buildDeskLamp(scene, { reach = 0, studio = false, aim = [1.95, -
   bulbLight.position.copy(head.position).addScaledVector(lightDirection, studio ? .032 : .18)
   bulbLight.target = target
   lamp.add(bulbLight)
-  return { lamp, head, bulbLight, globe, enamel }
+  return { lamp, head, bulbLight, globe, enamel, finish, armFinish }
 }
 
 function buildChassis(scene) {
