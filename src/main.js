@@ -10,13 +10,14 @@ const action = byId('action')
 const feedback = byId('feedback')
 const prefersReduced = matchMedia('(prefers-reduced-motion: reduce)')
 const freshState = (station = 0) => ({
-  station, phase: 0, height: .95, pitch: -6, x: .24, push: 0,
+  station, phase: 0, flip: 0, height: .95, pitch: -6, x: .24, push: 0,
   loaded: false, seated: false, released: false, bolts: [0, 0, 0, 0], links: [0, 0]
 })
 let state = { ...freshState(), motion: !prefersReduced.matches }
 let side = false
 let useStructure = false
 let animation = null
+let turningBody = false
 let photo
 let structure
 
@@ -41,7 +42,7 @@ const viewLabel = () => connecting() && !side
     : state.station === 0 && state.phase === 0 && !state.loaded ? '原版车身' : '原版车底'
 const withinSetup = () => Math.abs(Math.round(state.height * 100) - 178) <= 12 && Math.abs(state.pitch) <= 2
 const withinAlignment = () => state.push >= .97 && Math.abs(state.x) <= .06
-const inProgress = () => animation !== null
+const inProgress = () => animation !== null || turningBody
 
 function refreshStatus() {
   const phase = state.phase
@@ -53,9 +54,11 @@ function refreshStatus() {
 
   if (phase === 0) {
     label = '放上承托架'
-    message = busy
-      ? '总成正在下放至托垫。'
-      : state.station === 0 && !useStructure ? '点击进入车底工位。' : '总成悬在承托架上方。'
+    message = turningBody
+      ? '车身正在沿支点翻转。'
+      : busy
+        ? '总成正在下放至托垫。'
+        : state.station === 0 && !useStructure ? '点击翻转车身，进入车底工位。' : '总成悬在承托架上方。'
     allowed = true
   } else if (phase === 1) {
     label = '确认推入高度'
@@ -185,7 +188,8 @@ function render() {
 }
 
 function animate(duration, update, finish) {
-  animation = { start: performance.now(), duration, update, finish }
+  const start = performance.now()
+  animation = { start, duration, update, finish, elapsed: 0, previous: start }
   refreshStatus()
 }
 
@@ -235,14 +239,41 @@ function inspect() {
   }
 }
 
+function loadAssembly() {
+  state.loaded = true
+  byId('view-label').textContent = viewLabel()
+  transition(480, advance)
+}
+
+async function beginSupport() {
+  playSound('place')
+  if (state.station !== 0 || useStructure || !photo || !state.motion) {
+    loadAssembly()
+    return
+  }
+
+  turningBody = true
+  byId('view').disabled = true
+  refreshStatus()
+  const finish = () => {
+    turningBody = false
+    byId('view').disabled = false
+    loadAssembly()
+  }
+  try {
+    await photo.prepareTurn()
+  } catch {
+    finish()
+    return
+  }
+  animate(1500, progress => { state.flip = progress }, finish)
+}
+
 action.addEventListener('click', () => {
   if (inProgress()) return
   switch (state.phase) {
     case 0:
-      state.loaded = true
-      byId('view-label').textContent = viewLabel()
-      playSound('place')
-      transition(480, advance)
+      beginSupport()
       break
     case 1:
       if (withinSetup()) advance()
@@ -288,6 +319,7 @@ function syncView() {
 }
 
 byId('view').addEventListener('click', async () => {
+  if (turningBody) return
   if (useStructure) {
     useStructure = false
     side = false
@@ -309,9 +341,10 @@ byId('view').addEventListener('click', async () => {
       syncView()
       return
     } finally {
-      byId('view').disabled = false
+      byId('view').disabled = turningBody
     }
   }
+  if (turningBody) return
   useStructure = true
   syncView()
 })
@@ -325,7 +358,12 @@ byId('orbit').addEventListener('click', () => {
 function frame(now) {
   if (animation) {
     const { start, duration, update, finish } = animation
-    const t = state.motion ? Math.min(1, Math.max(0, (now - start) / duration)) : 1
+    if (turningBody) {
+      animation.elapsed += Math.min(96, Math.max(0, now - animation.previous))
+      animation.previous = now
+    }
+    const elapsed = turningBody ? animation.elapsed : now - start
+    const t = state.motion ? Math.min(1, Math.max(0, elapsed / duration)) : 1
     update(t)
     if (t === 1) {
       animation = null

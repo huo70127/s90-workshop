@@ -1,3 +1,5 @@
+import { prepareBodyTurn } from './body-turn.js'
+
 const width = 1536
 const height = 1024
 const assets = './model-assets/assembly/'
@@ -26,7 +28,7 @@ const clamp = value => Math.min(1, Math.max(0, value))
 function image(name, ready) {
   const element = new Image()
   element.onload = ready
-  element.src = assets + name + '.webp'
+  element.src = name.startsWith('./') ? name : assets + name + '.webp'
   return element
 }
 
@@ -206,6 +208,8 @@ export function createPhotoScene(host, onError) {
   let failed = false
   const wake = () => { dirty = true }
   const photo = image('underside', wake)
+  const original = image('./model-assets/workbench.webp', wake)
+  let bodyTurn
   let lift
   const shell = image('shell', () => {
     lift = cutLift(shell)
@@ -213,13 +217,14 @@ export function createPhotoScene(host, onError) {
   })
   const parts = [image('front-axle', wake), image('rear-axle', wake)]
   const missing = () => { failed = true; onError() }
-  for (const asset of [shell, photo, ...parts]) asset.onerror = missing
+  for (const asset of [original, shell, photo, ...parts]) asset.onerror = missing
   const observer = new ResizeObserver(wake)
   observer.observe(host)
   let previous
   let lastState
   let lastBolts = []
   let lastLinks = []
+  let lastTurn
   let pose = {}
   let stationIndex = -1
 
@@ -238,7 +243,7 @@ export function createPhotoScene(host, onError) {
       seat: Number(state.seated),
       released: Number(state.released)
     }
-    let changed = dirty || lastState !== state ||
+    let changed = dirty || lastState !== state || state.flip !== lastTurn ||
       state.phase !== pose.phase || state.bolts.some((value, i) => value !== lastBolts[i]) ||
       state.links.some((value, i) => value !== lastLinks[i])
     if (state.station !== stationIndex) {
@@ -257,6 +262,7 @@ export function createPhotoScene(host, onError) {
     lastState = state
     lastBolts = [...state.bolts]
     lastLinks = [...state.links]
+    lastTurn = state.flip
     dirty = false
 
     const pixelRatio = Math.min(window.devicePixelRatio, 1.75)
@@ -267,11 +273,17 @@ export function createPhotoScene(host, onError) {
       canvas.height = h
     }
     if (state.station === 0 && state.phase === 0 && !state.loaded) {
-      if (!shell.complete || !shell.naturalWidth) return
+      if (!original.complete || !original.naturalWidth) return
       context.setTransform(w / width, 0, 0, h / height, 0, 0)
-      context.drawImage(shell, 0, 0, width, height)
+      if (state.flip > 0 && bodyTurn) {
+        bodyTurn.draw(state.flip)
+      } else {
+        bodyTurn?.hide()
+        context.drawImage(original, 0, 0, width, height)
+      }
       return
     }
+    bodyTurn?.hide()
     if (!photo.complete || !photo.naturalWidth) return
 
     const isConnecting = state.station === 1 && state.phase === 6
@@ -334,5 +346,10 @@ export function createPhotoScene(host, onError) {
       linkAnchors.forEach((anchor, index) => drawLink(context, anchor, state.links[index], index === next))
     }
   }
-  return { draw }
+  async function prepareTurn() {
+    await Promise.all([original.decode(), photo.decode()])
+    bodyTurn ??= prepareBodyTurn(host, original, photo)
+  }
+
+  return { draw, prepareTurn }
 }
