@@ -19,7 +19,7 @@
     <div class="comparison">
       <section class="viewer" aria-labelledby="detail-heading">
         <h2 id="detail-heading">实时 3D <span id="angle" class="angle">0°</span></h2>
-        <div id="detail-stage" class="detail-stage">
+        <div id="detail-stage" class="detail-stage" data-lamp="on">
           <p id="detail-status" role="status">正在加载 3D 工位…</p>
         </div>
         <div class="detail-controls">
@@ -31,13 +31,14 @@
           </fieldset>
           <button id="lift" type="button" aria-pressed="false" disabled>掀起车身</button>
           <output id="readout"></output>
+          <button id="lamp-toggle" type="button" aria-label="台灯" aria-pressed="true" disabled>台灯开</button>
         </div>
       </section>
 
       <section class="viewer reference" aria-labelledby="reference-heading">
         <h2 id="reference-heading">旧版原图</h2>
         <img src="../../model-assets/workbench.webp" alt="黄铜灯与木桌上的深蓝色 S90，左前轮位置露出刹车盘" width="1536" height="1024">
-        <p>对照引擎盖和门板的高光，以及大灯与格栅细节。静止画面默认 3×。</p>
+        <p>开关台灯，对照车顶、车漆和桌面的暖光。</p>
       </section>
     </div>
 

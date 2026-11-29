@@ -395,43 +395,77 @@ export function buildWorkbench(scene, refresh, {
   return worktop
 }
 
-export function buildDeskLamp(scene, { reach = 0 } = {}) {
+export function buildDeskLamp(scene, { reach = 0, studio = false, aim = [1.95, -.26, .90] } = {}) {
   const lamp = group(scene)
   lamp.position.set(-3.42, 0, .21)
+  const finish = studio ? new T.MeshPhysicalMaterial({
+    color: 0xc59a5e, metalness: 1, roughness: .27, clearcoat: .24, clearcoatRoughness: .23
+  }) : brass
+  const hardware = studio ? metal(0x9f703f, .92, .30) : bronze
   cylinder(lamp, .418, .063, dark, 0, .0315, 0, 48)
-  cylinder(lamp, .398, .082, bronze, 0, .100, 0, 48)
-  ring(lamp, .397, .33, .012, brass, 0, .147, 0)
-  cylinder(lamp, .092, .56, brass, 0, .415, 0)
-  const hinge = [-.28, 1.98, -.11]
-  const hingeTop = [.26 + reach, 2.97, -.17]
-  for (const x of [-.036, .036]) {
-    beam(lamp, [x, .63, 0], [hinge[0] + x, hinge[1], hinge[2]], .039, .055, brass)
-    beam(lamp, [hinge[0] + x, hinge[1], hinge[2]], [hingeTop[0] + x, hingeTop[1], hingeTop[2]], .039, .054, brass)
+  if (studio) {
+    const foot = [[.09, .015], [.456, .015], [.472, .026], [.474, .046], [.461, .059],
+      [.444, .066], [.444, .134], [.434, .161], [.408, .18], [.34, .196], [.148, .202], [.11, .191]]
+    shape(lamp, new T.LatheGeometry(foot.map(point => new T.Vector2(...point)), 72), finish, 0, 0, 0)
+    cylinder(lamp, .158, .10, hardware, 0, .244, 0, 48)
+    ring(lamp, .125, .087, .025, finish, 0, .295, 0)
+  } else {
+    cylinder(lamp, .398, .082, bronze, 0, .100, 0, 48)
+    ring(lamp, .397, .33, .012, brass, 0, .147, 0)
   }
-  cylinder(lamp, .103, .17, bronze, ...hinge, 24).rotation.z = Math.PI / 2
-  cylinder(lamp, .056, .205, brass, ...hinge, 12).rotation.z = Math.PI / 2
+  cylinder(lamp, .092, .56, finish, 0, .415, 0)
+  const hinge = [-.28, 1.98, -.11]
+  const hingeTop = [.26 + reach, studio ? 2.77 : 2.97, -.17]
+  for (const x of [-.036, .036]) {
+    beam(lamp, [x, .63, 0], [hinge[0] + x, hinge[1], hinge[2]], .039, .055, finish)
+    beam(lamp, [hinge[0] + x, hinge[1], hinge[2]], [hingeTop[0] + x, hingeTop[1], hingeTop[2]], .039, .054, finish)
+  }
+  cylinder(lamp, .103, .17, hardware, ...hinge, 24).rotation.z = Math.PI / 2
+  cylinder(lamp, .056, .205, finish, ...hinge, 12).rotation.z = Math.PI / 2
 
   const head = group(lamp)
   head.position.set(...hingeTop)
   const target = new T.Object3D()
-  target.position.set(1.95, -.26, .90)
+  target.position.set(...aim)
   lamp.add(target)
   const lightDirection = target.position.clone().sub(head.position).normalize()
   head.quaternion.setFromUnitVectors(new T.Vector3(0, -1, 0), lightDirection)
-  const profile = [[.054, .452], [.096, .444], [.139, .403], [.185, .339], [.246, .247],
+  const profile = studio ? [[.071, .629], [.102, .616], [.167, .589], [.244, .547], [.328, .491],
+    [.413, .414], [.487, .318], [.546, .213], [.589, .114], [.605, .050], [.606, .020], [.598, .006],
+    [.575, .006], [.568, .024], [.568, .055], [.551, .117], [.513, .205], [.457, .301], [.386, .391],
+    [.305, .463], [.226, .513], [.150, .551], [.085, .575]]
+    : [[.054, .452], [.096, .444], [.139, .403], [.185, .339], [.246, .247],
     [.348, .146], [.458, .068], [.506, .031], [.518, .014], [.517, 0], [.500, -.007],
     [.488, .009], [.449, .044], [.330, .115], [.227, .216], [.162, .319], [.112, .397], [.053, .429]]
-  shape(head, new T.LatheGeometry(profile.map(point => new T.Vector2(...point)), 64), brass, 0, 0, 0)
-  ring(head, .513, .485, .020, bronze, 0, -.006, 0)
-  cylinder(head, .074, .13, bronze, 0, .48, 0, 24)
+  if (studio) profile.reverse()
+  shape(head, new T.LatheGeometry(profile.map(point => new T.Vector2(...point)), studio ? 72 : 64), finish, 0, 0, 0)
+  ring(head, studio ? .605 : .513, studio ? .572 : .485, studio ? .018 : .020, hardware, 0, -.006, 0)
+  cylinder(head, studio ? .113 : .074, .13, hardware, 0, studio ? .663 : .48, 0, studio ? 32 : 24)
+  if (studio) ring(head, .116, .092, .024, finish, 0, .726, 0)
 
   const enamel = new T.MeshStandardMaterial({
-    color: 0xcdac83, roughness: .74, emissive: 0x915426, emissiveIntensity: .31, side: T.DoubleSide
+    color: studio ? 0xe0cfb1 : 0xcdac83, roughness: .74, emissive: studio ? 0xffc170 : 0x915426,
+    emissiveIntensity: studio ? 1.04 : .31, side: T.DoubleSide
   })
-  const lining = [[.474, .025], [.425, .067], [.315, .138], [.214, .231], [.150, .331], [.10, .401]]
+  if (studio) {
+    const shade = Object.assign(document.createElement('canvas'), { width: 4, height: 64 })
+    const paint = shade.getContext('2d')
+    const innerGlow = paint.createLinearGradient(0, 0, 0, shade.height)
+    innerGlow.addColorStop(0, '#fff')
+    innerGlow.addColorStop(.48, '#d8d8d8')
+    innerGlow.addColorStop(1, '#838383')
+    paint.fillStyle = innerGlow
+    paint.fillRect(0, 0, shade.width, shade.height)
+    enamel.emissiveMap = new T.CanvasTexture(shade)
+    enamel.emissiveMap.colorSpace = T.SRGBColorSpace
+  }
+  const lining = studio ? [[.560, .034], [.544, .106], [.507, .194], [.450, .289], [.381, .378],
+    [.299, .449], [.221, .497], [.145, .535], [.091, .558]]
+    : [[.474, .025], [.425, .067], [.315, .138], [.214, .231], [.150, .331], [.10, .401]]
   shape(head, new T.LatheGeometry(lining.map(point => new T.Vector2(...point)), 48), enamel, 0, 0, 0)
-  const bulb = new T.MeshBasicMaterial({ color: 0xffdda0, toneMapped: false })
-  const globe = shape(head, new T.SphereGeometry(.115, 20, 12), bulb, 0, .17, 0)
+  const bulb = new T.MeshBasicMaterial({ color: studio ? 0xfff2d9 : 0xffdda0, toneMapped: false })
+  const globe = shape(head, new T.SphereGeometry(studio ? .16 : .115, studio ? 28 : 20, studio ? 16 : 12),
+    bulb, 0, studio ? .195 : .17, 0)
   globe.castShadow = false
   globe.scale.y = 1.31
 
@@ -439,11 +473,12 @@ export function buildDeskLamp(scene, { reach = 0 } = {}) {
     [-.75, .021, -1.69], [-.95, .017, -2.36]]
   shape(lamp, new T.TubeGeometry(new T.CatmullRomCurve3(cable.map(point => new T.Vector3(...point))),
     25, .018, 7, false), rubber, 0, 0, 0)
-  const bulbLight = new T.SpotLight(0xffc988, 73, 13, .69, .65)
-  bulbLight.position.copy(head.position).addScaledVector(lightDirection, .18)
+  const bulbLight = studio ? new T.SpotLight(0xffc27e, 76, 10, .75, .82, 2)
+    : new T.SpotLight(0xffc988, 73, 13, .69, .65)
+  bulbLight.position.copy(head.position).addScaledVector(lightDirection, studio ? .032 : .18)
   bulbLight.target = target
   lamp.add(bulbLight)
-  return lamp
+  return { lamp, head, bulbLight, globe, enamel }
 }
 
 function buildChassis(scene) {
@@ -506,7 +541,7 @@ export function createScene(host) {
   scene.add(rim)
   const bays = buildChassis(scene)
   const cartShadow = createContactShadows(scene, bays)
-  const lamp = buildDeskLamp(scene)
+  const { lamp } = buildDeskLamp(scene)
   const { cart, deck, scissors, wheels, jack, piston } = buildCart(scene)
   const axles = bays.map((bay, station) => buildAxle(bay, station === 1))
   axles[1].axle.visible = false

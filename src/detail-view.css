@@ -3,7 +3,8 @@
 .viewer { background: #20231d; }
 .viewer h2 { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; padding: 10px 13px; font-size: .94rem; font-weight: 600; }
 .angle { color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
-.detail-stage { position: relative; aspect-ratio: 3 / 2; background: radial-gradient(ellipse at 72% 48%, #51472f, #282c24 56%, #22251e); }
+.detail-stage { position: relative; aspect-ratio: 3 / 2; background: radial-gradient(ellipse at 72% 48%, #393b2c, #282c24 56%, #22251e); }
+.detail-stage[data-lamp="on"] { background: radial-gradient(ellipse at 79% 39%, #6c5938, #383a2b 35%, #282c24 63%, #22251e); }
 .detail-stage canvas, .reference img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; }
 .detail-stage canvas { position: absolute; inset: 0; height: 100%; }
 #detail-status { position: absolute; z-index: 1; inset: 0; display: grid; place-items: center; margin: 0; padding: 12px; text-align: center; color: var(--muted); font-size: .9rem; }
@@ -17,7 +18,8 @@
 .detail-controls input:focus-visible + span { outline: 2px solid #edbf80; outline-offset: 2px; }
 .detail-controls fieldset:disabled, .detail-controls fieldset:disabled input { opacity: .55; cursor: default; }
 .detail-controls output, .reference p { color: var(--muted); font-size: .76rem; line-height: 1.5; }
-.detail-controls output { grid-column: 1 / -1; min-height: 1.5em; font-variant-numeric: tabular-nums; }
+.detail-controls output { align-self: center; min-height: 1.5em; font-variant-numeric: tabular-nums; }
+#lamp-toggle[aria-pressed="true"] { color: #f6dfb8; border-color: #ac8c60; background: #443a2b; }
 .reference p { margin: 0; padding: 10px 13px; }
 @media (max-width: 670px) {
   .comparison { grid-template-columns: minmax(0, 1fr); gap: 10px; }

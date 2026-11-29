@@ -11,12 +11,13 @@ const stage = document.querySelector('#detail-stage')
 const status = document.querySelector('#detail-status')
 const quality = document.querySelector('#quality')
 const lift = document.querySelector('#lift')
+const lampToggle = document.querySelector('#lamp-toggle')
 const readout = document.querySelector('#readout')
 const angleLabel = document.querySelector('#angle')
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const maximumAngle = 10
 
-function studioReflections(renderer) {
+function studioReflections(renderer, lampRig) {
   const image = Object.assign(document.createElement('canvas'), { width: 256, height: 64 })
   const paint = image.getContext('2d')
   const vertical = paint.createLinearGradient(0, 0, 0, image.height)
@@ -40,33 +41,55 @@ function studioReflections(renderer) {
 
   const room = new THREE.Scene()
   room.background = new THREE.Color(0x434243)
+  const capturePoint = new THREE.Vector3(0, .95, 0)
   const panels = [
     // Long reflectors cover the hood and both doors at the reference camera angle.
-    { position: [1.45, 3.73, -7.65], size: [11, .25], color: 0xffe7cb, intensity: 2.7, yaw: 0, roll: -.19 },
-    { position: [3.65, 3.60, 5.6], size: [12, .83], color: 0xe6ecf2, intensity: 3.8, yaw: Math.PI },
-    { position: [2.05, .15, 5.45], size: [13, 1.05], color: 0xf2cca4, intensity: 1.22, yaw: Math.PI },
+    { position: [1.45, 3.73, -7.65], size: [11, .25], color: 0xf1eee8, intensity: 2.7, yaw: 0, roll: -.19, spill: .46 },
+    { position: [3.65, 3.60, 5.6], size: [12, .83], color: 0xe6ecf2, intensity: 3.8, yaw: Math.PI, spill: .18 },
+    { position: [2.05, .15, 5.45], size: [13, 1.05], color: 0xddd0be, intensity: 1.13, yaw: Math.PI },
     { position: [-6.2, 1.65, -3.4], size: [5.1, 2.6], color: 0xffedde, intensity: 4.35, yaw: 1.08 },
     { position: [1.8, 4.6, -2.6], size: [5.2, .63], color: 0xffcd97, intensity: 2.6, yaw: -.35 },
   ]
-  for (const { position, size, color, intensity, yaw, roll = 0 } of panels) {
+  const softboxes = panels.map(({ position, size, color, intensity, yaw, roll = 0 }) => {
     const material = new THREE.MeshBasicMaterial({
       color: new THREE.Color(color).multiplyScalar(intensity), map: diffusion, transparent: true, depthWrite: false
     })
     const reflector = new THREE.Mesh(new THREE.PlaneGeometry(...size), material)
-    reflector.position.set(...position)
+    reflector.position.set(...position).add(capturePoint)
     reflector.rotation.y = yaw
     reflector.rotateZ(roll)
     room.add(reflector)
-  }
+    return material
+  })
   const generator = new THREE.PMREMGenerator(renderer)
-  const map = generator.fromScene(room, .019)
+  const unlit = generator.fromScene(room, .019, .1, 24, { position: capturePoint })
+  // The long studio cards pick up a small part of the warm room spill when the lamp is on.
+  panels.forEach(({ intensity, spill = 0 }, index) => {
+    if (spill) softboxes[index].color.lerp(lampRig.bulbLight.color.clone().multiplyScalar(intensity * 1.16), spill)
+  })
+  // Capture the matching shade opening and the lit wood beneath it in the same reflection map.
+  const opening = lampRig.head.getWorldPosition(new THREE.Vector3())
+  const aim = lampRig.bulbLight.target.getWorldPosition(new THREE.Vector3())
+  const direction = aim.clone().sub(opening).normalize()
+  const source = new THREE.Mesh(new THREE.CircleGeometry(.48, 48), new THREE.MeshBasicMaterial({
+    color: lampRig.bulbLight.color.clone().multiplyScalar(5.3), map: diffusion, transparent: true, depthWrite: false
+  }))
+  source.position.copy(opening).addScaledVector(direction, .027)
+  source.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), direction)
+  const bounce = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 2.18), new THREE.MeshBasicMaterial({
+    color: new THREE.Color(0xffb876).multiplyScalar(1.08), map: diffusion, transparent: true, depthWrite: false
+  }))
+  bounce.position.set(aim.x - .32, .011, aim.z + .12)
+  bounce.rotation.x = -Math.PI / 2
+  room.add(source, bounce)
+  const lit = generator.fromScene(room, .019, .1, 24, { position: capturePoint })
   generator.dispose()
   diffusion.dispose()
   for (const reflector of room.children) {
     reflector.geometry.dispose()
     reflector.material.dispose()
   }
-  return map
+  return { lit, unlit }
 }
 
 function makeLift(scene, cradle) {
@@ -159,10 +182,6 @@ async function start() {
   const camera = new THREE.PerspectiveCamera(22, 1.5, .1, 28)
   camera.position.set(-5.05, 2.06, 7.35)
   camera.lookAt(-.04, .94, .03)
-  const reflector = studioReflections(renderer)
-  scene.environment = reflector.texture
-  scene.environmentIntensity = 1
-
   scene.add(new THREE.HemisphereLight(0xffebd0, 0xbb9571, .67))
   const key = new THREE.DirectionalLight(0xffebd3, 1.48)
   key.position.set(-3.2, 6, 3.6)
@@ -174,19 +193,33 @@ async function start() {
   key.shadow.camera.updateProjectionMatrix()
   scene.add(key)
 
-  const lamp = buildDeskLamp(scene, { reach: .67 })
+  const lampRig = buildDeskLamp(scene, { reach: .67, studio: true, aim: [1, -.04, -1.62] })
+  const { lamp, bulbLight, globe, enamel } = lampRig
   lamp.position.set(4.26, 0, -1.08)
   lamp.rotation.y = 2.9
   lamp.scale.setScalar(.82)
+  lamp.updateMatrixWorld(true)
+  const lampPower = bulbLight.intensity
+  const liningGlow = enamel.emissiveIntensity
+  const bounceLight = new THREE.PointLight(0xffb26c, 4.5, 4.2, 2)
+  bounceLight.position.copy(bulbLight.target.getWorldPosition(new THREE.Vector3()))
+  bounceLight.position.y = .18
+  scene.add(bounceLight)
+  const bouncePower = bounceLight.intensity
+
+  const reflections = studioReflections(renderer, lampRig)
+  scene.environment = reflections.lit.texture
+  scene.environmentIntensity = 1
+  let lampOn = true
   const bench = buildWorkbench(scene, () => {
-    if (bench.map) bench.color.set(0xbec5cb)
+    if (bench.map) bench.color.set(0xccc1b1)
     requestDraw()
   }, { width: 12, depth: 6.2, x: .44, z: -.64, yaw: -.60, grain: Math.PI / 2 })
-  bench.clearcoat = .2
-  bench.clearcoatRoughness = .36
+  bench.clearcoat = .24
+  bench.clearcoatRoughness = .42
   bench.envMapIntensity = .57
-  bench.specularIntensity = .34
-  bench.normalScale.setScalar(.47)
+  bench.specularIntensity = .38
+  bench.normalScale.setScalar(.36)
 
   const cradle = new THREE.Group()
   cradle.position.set(0, .435, -.61)
@@ -253,7 +286,8 @@ async function start() {
   try {
     vehicle = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(carUrl)
   } catch (error) {
-    reflector.dispose()
+    reflections.lit.dispose()
+    reflections.unlit.dispose()
     renderer.dispose()
     renderer.forceContextLoss()
     throw error
@@ -266,6 +300,18 @@ async function start() {
 
   quality.addEventListener('change', event => {
     selectedRatio = Number(event.target.value)
+    requestDraw()
+  })
+  lampToggle.addEventListener('click', () => {
+    lampOn = !lampOn
+    scene.environment = (lampOn ? reflections.lit : reflections.unlit).texture
+    bulbLight.intensity = lampOn ? lampPower : 0
+    bounceLight.intensity = lampOn ? bouncePower : 0
+    enamel.emissiveIntensity = lampOn ? liningGlow : 0
+    globe.material.color.set(lampOn ? 0xfff2d9 : 0xb1a79b)
+    stage.dataset.lamp = lampOn ? 'on' : 'off'
+    lampToggle.setAttribute('aria-pressed', String(lampOn))
+    lampToggle.textContent = lampOn ? '台灯开' : '台灯关'
     requestDraw()
   })
   lift.addEventListener('click', () => {
@@ -285,12 +331,12 @@ async function start() {
     contextLost = true
     status.textContent = '3D 渲染已暂停，请刷新页面。'
     status.hidden = false
-    quality.disabled = lift.disabled = true
+    quality.disabled = lift.disabled = lampToggle.disabled = true
   })
   stage.prepend(canvas)
   ready = true
   status.hidden = true
-  quality.disabled = lift.disabled = false
+  quality.disabled = lift.disabled = lampToggle.disabled = false
   new ResizeObserver(requestDraw).observe(stage)
   requestDraw()
 }
