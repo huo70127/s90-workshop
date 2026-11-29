@@ -185,13 +185,16 @@ async function start() {
     if (!width || !height) return
 
     if (animation) {
-      const t = Math.min(1, (now - animation.start) / 700)
+      // Bound the time step so a slow frame still shows the tilt between its endpoints.
+      animation.elapsed += Math.min(now - (animation.previous ?? now), 120)
+      animation.previous = now
+      const t = Math.min(1, animation.elapsed / 700)
       currentAngle = THREE.MathUtils.lerp(animation.angle, angleTarget, t * t * (3 - 2 * t))
       if (t === 1) animation = null
     }
     if (currentAngle !== lastAngle) {
       cradle.rotation.x = -THREE.MathUtils.degToRad(currentAngle)
-      renderer.shadowMap.needsUpdate = true
+      if (!animation) renderer.shadowMap.needsUpdate = true
       angleLabel.textContent = `${Math.round(currentAngle)}°`
       lastAngle = currentAngle
     }
@@ -241,7 +244,7 @@ async function start() {
       animation = null
       currentAngle = angleTarget
     } else {
-      animation = { angle: currentAngle, start: performance.now() }
+      animation = { angle: currentAngle, elapsed: 0, previous: null }
     }
     requestDraw()
   })
