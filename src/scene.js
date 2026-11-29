@@ -6,21 +6,24 @@ import worktopUrl from './textures/worktop.webp'
 
 const metal = (color, metalness, roughness) => new T.MeshStandardMaterial({ color, metalness, roughness })
 const blue = new T.MeshPhysicalMaterial({
-  color: 0x103048, metalness: .63, roughness: .28, clearcoat: .65, clearcoatRoughness: .22
+  color: 0x123048, metalness: .58, roughness: .22, clearcoat: .86, clearcoatRoughness: .13
 })
 const dark = metal(0x272e32, .58, .46)
-const steel = metal(0x9da8af, .73, .34)
+const steel = metal(0xb2b7b9, .78, .28)
 const edge = metal(0x4e606b, .64, .4)
 const rubber = metal(0x1c2021, .02, .86)
 const amber = new T.MeshPhysicalMaterial({
   color: 0xc58429, metalness: .46, roughness: .38, clearcoat: .22
 })
-const silver = metal(0xe1dfd6, .82, .25)
+const silver = metal(0xe4ded2, .9, .18)
+const brass = metal(0xc58945, .83, .23)
 const gold = metal(0xe6a63f, .72, .31)
+const redLens = metal(0x991e19, .35, .22)
 const mint = new T.MeshStandardMaterial({ color: 0x78d8a7, emissive: 0x318653, emissiveIntensity: .5 })
 
 const mountingPoints = [[1.13, .80], [-1.13, -.80], [-1.13, .80], [1.13, -.80]]
 const standX = 2.32
+const axleSpacing = 5.44
 const mountBottom = 2.52
 const seatedHeight = mountBottom - .18
 
@@ -87,25 +90,38 @@ function fenderRail(parent, x) {
   }), blue, x, 0, 0).rotation.y = -Math.PI / 2
 }
 
-function buildBody(scene) {
-  const body = group(scene)
+function buildBody(body, rear) {
   for (const x of [-1.13, 1.13]) {
     box(body, .33, .29, 3.78, blue, x, 2.88, -.6)
     box(body, .17, .065, 3.62, edge, x, 3.03, -.62)
     fenderRail(body, x * 1.51 + .05)
     beam(body, [x, 2.94, -.86], [x * 1.51, 2.96, -1.37], .20, .20, blue)
     beam(body, [x, 2.94, .9], [x * 1.51, 2.94, 1.20], .18, .22, blue)
-    ring(body, .25, .13, .047, edge, x * 1.37, 3.095, -.36)
-    ring(body, .146, .109, .018, silver, x * 1.37, 3.147, -.36)
+    if (rear) {
+      const y = seatedHeight + .35
+      for (const offset of [-.083, .083]) {
+        const clevis = ring(body, .098, .041, .045, steel, Math.sign(x) * 1.56 + offset, y, -.34)
+        clevis.rotation.z = -Math.PI / 2
+        box(body, .085, .28, .12, edge, clevis.position.x, y + .16, -.34)
+      }
+    } else {
+      ring(body, .25, .13, .047, edge, x * 1.37, 3.095, -.36)
+      ring(body, .146, .109, .018, silver, x * 1.37, 3.147, -.36)
+    }
     for (const z of [-2.06, -1.64, .48, .92]) {
       cylinder(body, .047, .025, silver, x, 3.078, z, 6)
     }
     const postX = Math.sign(x) * standX
-    box(body, .21, 2.79, .25, dark, postX, 1.4, -1.65)
-    box(body, .57, .09, .54, edge, postX, .045, -1.65)
+    cylinder(body, .11, 2.55, dark, postX, 1.4, -1.65)
+    cylinder(body, .135, .22, brass, postX, 2.35, -1.65)
+    cylinder(body, .078, .36, silver, postX, 2.59, -1.65)
+    box(body, .55, .095, .51, dark, postX, .0475, -1.65)
     box(body, .7, .11, .32, edge, x * 1.78, 2.79, -1.65)
   }
-  box(body, 2.85, .19, .29, blue, 0, 2.94, 1.16)
+  box(body, 2.85, .19, rear ? .34 : .29, blue, 0, 2.94, 1.16)
+  if (rear) {
+    for (const x of [-1.26, 1.26]) box(body, .32, .092, .049, redLens, x, 2.95, 1.337)
+  }
   box(body, 2.70, .032, .18, edge, 0, 3.05, 1.16)
   box(body, 3.56, .14, 1.15, blue, 0, 2.98, -1.91)
   for (const x of [-.83, -.61, -.39, .39, .61, .83]) {
@@ -121,9 +137,7 @@ function buildBody(scene) {
   }
 }
 
-function buildAxle(parent) {
-  const axle = group(parent)
-  const bolts = []
+function buildFrontAxle(axle) {
   for (const x of [-1.13, 1.13]) {
     box(axle, .25, .15, 1.6, edge, x, -.005, 0)
     cylinder(axle, .053, .31, mint, x, .205, 0)
@@ -153,6 +167,64 @@ function buildAxle(parent) {
         rubber, side * (1.055 - i * .05), .025, -.29).rotation.y = Math.PI / 2
     }
   }
+}
+
+function buildRearAxle(axle) {
+  const links = []
+  for (const x of [-1, 1]) {
+    box(axle, .22, .14, 1.66, blue, x * 1.13, -.01, 0)
+    cylinder(axle, .053, .31, mint, x * 1.13, .205, 0)
+    const hubX = x * 1.69
+    beam(axle, [x * 1.12, -.055, -.58], [hubX, -.19, -.10], .15, .18, steel)
+    beam(axle, [x * 1.12, -.02, .52], [hubX, -.13, -.10], .13, .14, steel)
+    beam(axle, [x * 1.08, .075, -.29], [hubX, .095, -.10], .087, .094, edge)
+
+    cylinder(axle, .165, .05, edge, x * 1.43, -.12, .18)
+    cylinder(axle, .086, .34, dark, x * 1.43, .065, .18)
+    const coil = []
+    for (let i = 0; i <= 64; i++) {
+      const angle = i * Math.PI / 8
+      coil.push(new T.Vector3(Math.cos(angle) * .13, i * .0047, Math.sin(angle) * .13))
+    }
+    shape(axle, new T.TubeGeometry(new T.CatmullRomCurve3(coil), 60, .016, 6, false),
+      silver, x * 1.43, -.10, .18)
+    cylinder(axle, .146, .036, dark, x * 1.43, .21, .18)
+
+    cylinder(axle, .20, .25, dark, hubX, .004, -.10).rotation.z = Math.PI / 2
+    const discX = x * 1.79
+    for (const offset of [-.032, .032]) {
+      ring(axle, .286, .114, .026, silver, discX + offset, .004, -.10).rotation.z = -Math.PI / 2
+    }
+    cylinder(axle, .12, .16, edge, discX, .004, -.10).rotation.z = Math.PI / 2
+    for (let i = 0; i < 5; i++) {
+      const angle = i * Math.PI * .4
+      cylinder(axle, .019, .048, silver, discX + x * .085,
+        .004 + Math.cos(angle) * .077, -.10 + Math.sin(angle) * .077, 8).rotation.z = Math.PI / 2
+    }
+    box(axle, .16, .24, .13, edge, discX, .086, .15)
+
+    const arm = group(axle)
+    arm.position.set(x * 1.56, -.12, -.34)
+    box(arm, .082, .45, .091, steel, 0, .224, 0)
+    ring(arm, .087, .039, .058, silver, -.029, .47, 0).rotation.z = -Math.PI / 2
+    const pin = cylinder(axle, .035, .25, brass, x * 1.56, .35, -.34)
+    pin.rotation.z = Math.PI / 2
+    links.push({ arm, pin, x })
+  }
+  for (const z of [-.57, .59]) {
+    beam(axle, [-1.13, 0, z], [-.69, -.085, z], .22, .23, blue)
+    box(axle, 1.4, .135, .29, blue, 0, -.073, z)
+    beam(axle, [.69, -.085, z], [1.13, 0, z], .22, .23, blue)
+    box(axle, 1.17, .018, .1, edge, 0, .001, z)
+  }
+  return links
+}
+
+function buildAxle(parent, rear) {
+  const axle = group(parent)
+  const links = rear ? buildRearAxle(axle) : []
+  if (!rear) buildFrontAxle(axle)
+  const bolts = []
   for (const [x, z] of mountingPoints) {
     ring(axle, .225, .098, .21, steel, x, -.03, z)
     ring(axle, .181, .092, .042, rubber, x, -.067, z)
@@ -170,18 +242,23 @@ function buildAxle(parent) {
     box(bolt, .088, .007, .018, gold, .021, -.058, 0)
     bolts.push(bolt)
   }
-  return { axle, bolts }
+  const marker = ring(axle, .169, .151, .012, mint, 0, -.34, 0)
+  return { axle, bolts, links, marker }
 }
 
 function buildCart(scene) {
   const cart = group(scene)
+  const wheels = []
   for (const x of [-.82, .82]) {
     box(cart, .19, .16, 1.9, amber, x, .26, 0)
     for (const z of [-.77, .77]) {
       box(cart, .14, .13, .17, dark, x, .183, z)
       cylinder(cart, .13, .09, rubber, x, .13, z).rotation.z = Math.PI / 2
-      cylinder(cart, .071, .104, steel, x, .13, z).rotation.z = Math.PI / 2
-      cylinder(cart, .033, .121, silver, x, .13, z, 6).rotation.z = Math.PI / 2
+      const wheel = group(cart)
+      wheel.position.set(x, .13, z)
+      cylinder(wheel, .071, .104, steel, 0, 0, 0).rotation.z = Math.PI / 2
+      cylinder(wheel, .033, .121, silver, 0, 0, 0, 6).rotation.z = Math.PI / 2
+      wheels.push(wheel)
     }
   }
   box(cart, 1.49, .14, .3, amber, 0, .30, 0)
@@ -200,10 +277,10 @@ function buildCart(scene) {
       cylinder(member, .062, .122, steel, 0, 0, 0, 12).rotation.z = Math.PI / 2
       return { x: x + direction * .066, direction, member }
     }))
-  return { cart, deck, scissors }
+  return { cart, deck, scissors, wheels }
 }
 
-function createContactShadows(scene) {
+function createContactShadows(scene, bays) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 64
   const ctx = canvas.getContext('2d')
@@ -218,11 +295,13 @@ function createContactShadows(scene) {
   const geometry = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
   const material = new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false, opacity: .59 })
 
-  for (const x of [-standX, standX]) {
-    const support = new T.Mesh(geometry, material)
-    support.scale.set(1.08, 1, .93)
-    support.position.set(x, .007, -1.65)
-    scene.add(support)
+  for (const bay of bays) {
+    for (const x of [-standX, standX]) {
+      const support = new T.Mesh(geometry, material)
+      support.scale.set(1.08, 1, .93)
+      support.position.set(x, .007, -1.65)
+      bay.add(support)
+    }
   }
   const cartShadow = new T.Mesh(geometry, material)
   cartShadow.scale.set(2.75, 1, 2.86)
@@ -232,22 +311,62 @@ function createContactShadows(scene) {
 }
 
 function buildWorkbench(scene, refresh) {
-  const worktop = metal(0x835c43, .01, .84)
-  worktop.envMapIntensity = .19
-  const bench = shape(scene, new T.BoxGeometry(13.2, .26, 10.4), worktop, 0, -.13, .5)
+  const worktop = new T.MeshPhysicalMaterial({
+    color: 0xaf8060, roughness: .58, clearcoat: .27, clearcoatRoughness: .44, envMapIntensity: .32
+  })
+  const bench = shape(scene, new T.BoxGeometry(11.7, .28, 15.8), worktop, 0, -.14, -axleSpacing / 2)
   bench.castShadow = false
   new T.TextureLoader().load(worktopUrl, texture => {
     texture.colorSpace = T.SRGBColorSpace
     texture.anisotropy = 4
-    worktop.color.setHex(0xeac18c)
+    worktop.color.setHex(0xffd29b)
     worktop.map = texture
     worktop.needsUpdate = true
     refresh()
   })
 
-  for (const x of [-1.95, 1.95]) {
-    for (let i = 0; i < 9; i++) box(scene, .026, .003, .17, gold, x, .002, -.30 + i * .49)
-  }
+}
+
+function buildDeskLamp(scene) {
+  const lamp = group(scene)
+  lamp.position.set(-3.42, 0, .21)
+  cylinder(lamp, .415, .095, dark, 0, .0475, 0, 40)
+  cylinder(lamp, .386, .051, brass, 0, .117, 0, 40)
+  cylinder(lamp, .098, .56, brass, 0, .39, 0)
+  beam(lamp, [0, .61, 0], [-.28, 1.98, -.11], .056, .105, brass)
+  beam(lamp, [-.28, 1.98, -.11], [.26, 2.97, -.17], .056, .105, brass)
+  cylinder(lamp, .11, .21, brass, -.28, 1.98, -.11).rotation.z = Math.PI / 2
+  const head = group(lamp)
+  head.position.set(.26, 2.97, -.17)
+  head.rotation.z = -.34
+  head.rotation.x = -.17
+  const profile = [[.03, .43], [.19, .42], [.28, .35], [.40, .18], [.51, .035],
+    [.524, .019], [.521, 0], [.495, 0], [.47, .037], [.38, .17], [.25, .34], [.03, .40]]
+  shape(head, new T.LatheGeometry(profile.map(point => new T.Vector2(...point)), 32), brass, 0, 0, 0)
+  const diffuser = new T.MeshBasicMaterial({ color: 0xffd995, toneMapped: false })
+  cylinder(head, .479, .014, diffuser, 0, .015, 0, 32)
+  return lamp
+}
+
+function buildChassis(scene) {
+  const front = group(scene)
+  const rear = group(scene)
+  rear.position.z = -axleSpacing
+  rear.rotation.y = Math.PI
+  buildBody(front, false)
+  buildBody(rear, true)
+  for (const x of [-1.7, 1.7]) box(scene, .16, .17, 1.42, blue, x, 2.85, -axleSpacing / 2)
+  box(scene, 3.50, .14, .88, blue, 0, 2.97, -axleSpacing / 2)
+  return [front, rear]
+}
+
+function setBolts(bolts, progress) {
+  bolts.forEach((bolt, i) => {
+    const value = progress[i]
+    bolt.visible = value > 0
+    bolt.position.y = -.46 + Math.min(1, value) * .22 + Math.max(0, value - 1) * .15
+    bolt.rotation.y = value * Math.PI * 5
+  })
 }
 
 export function createScene(host) {
@@ -257,37 +376,45 @@ export function createScene(host) {
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.BasicShadowMap
   renderer.toneMapping = T.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.17
+  renderer.toneMappingExposure = 1.25
   renderer.domElement.setAttribute('aria-hidden', 'true')
   host.append(renderer.domElement)
 
   const room = new RoomEnvironment()
+  const reflector = new T.MeshBasicMaterial({ color: new T.Color(0xffe0b8).multiplyScalar(5) })
+  const strip = new T.Mesh(new T.PlaneGeometry(2, 8), reflector)
+  strip.position.set(-4.7, 4.2, 1.8)
+  strip.lookAt(0, 0, 0)
+  room.add(strip)
   const pmrem = new T.PMREMGenerator(renderer)
   scene.environment = pmrem.fromScene(room).texture
-  scene.environmentIntensity = 1.16
+  scene.environmentIntensity = 1.34
   room.dispose()
   pmrem.dispose()
 
   const camera = new T.OrthographicCamera()
-  const key = new T.DirectionalLight(0xffdeb2, 3.6)
-  key.position.set(3.5, 7, 5)
+  const key = new T.DirectionalLight(0xffdfb1, 4.4)
+  key.position.set(-3.7, 7.8, 5.3)
+  scene.add(key.target)
   key.castShadow = true
   key.shadow.mapSize.set(1024, 1024)
   Object.assign(key.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, far: 23 })
   key.shadow.normalBias = .016
   key.shadow.camera.updateProjectionMatrix()
-  scene.add(new T.HemisphereLight(0xffe8d1, 0x91826d, .72), key)
-  const rim = new T.DirectionalLight(0xc9dde5, 1.38)
+  scene.add(new T.HemisphereLight(0xffe6c8, 0xb6a288, 1.00), key)
+  const rim = new T.DirectionalLight(0xfff0d5, 1.95)
   rim.position.set(-4, 3.7, -3)
   scene.add(rim)
   let dirty = true
   buildWorkbench(scene, () => { dirty = true })
-  buildBody(scene)
-  const cartShadow = createContactShadows(scene)
-
-  const { cart, deck, scissors } = buildCart(scene)
-  const { axle, bolts } = buildAxle(scene)
-  const boltMarker = ring(axle, .169, .151, .012, mint, 0, -.34, 0)
+  const bays = buildChassis(scene)
+  const cartShadow = createContactShadows(scene, bays)
+  const lamp = buildDeskLamp(scene)
+  const { cart, deck, scissors, wheels } = buildCart(scene)
+  const axles = bays.map((bay, station) => buildAxle(bay, station === 1))
+  axles[1].axle.visible = false
+  const linkMarker = ring(axles[1].axle, .118, .104, .009, mint, 0, .35, -.34)
+  linkMarker.rotation.z = -Math.PI / 2
   const guides = group(scene)
   for (const x of [-1.13, 1.13]) {
     const material = new T.LineDashedMaterial({ color: 0x9aecd2, dashSize: .07, gapSize: .06, transparent: true, opacity: .65 })
@@ -301,8 +428,9 @@ export function createScene(host) {
   let resizePending = true
   const observer = new ResizeObserver(() => { resizePending = true })
   observer.observe(host)
-  const poses = { x: .24, z: 2.87, height: .95, pitch: -.105, load: 0, seat: 0, release: 0 }
-  const boltsShown = [0, 0, 0, 0]
+  let poses
+  let station = -1
+  const focus = new T.Vector3()
   const lower = new T.Vector3()
   const upper = new T.Vector3()
   const direction = new T.Vector3()
@@ -322,6 +450,32 @@ export function createScene(host) {
       seat: state.seated ? 1 : 0,
       release: state.released ? 1 : 0
     }
+    const linkFocus = state.station === 1 && state.phase === 6
+      ? state.links.findIndex(value => value < 1)
+      : -1
+    if (linkFocus !== lastLinkFocus) {
+      lastLinkFocus = linkFocus
+      dirty = true
+    }
+    if (state.station !== station) {
+      station = state.station
+      const bay = bays[station]
+      bay.add(cart, cartShadow, guides, lamp)
+      axles[1].axle.visible = station === 1
+      if (station === 1) {
+        const front = axles[0]
+        front.axle.position.set(0, seatedHeight, 0)
+        front.axle.rotation.x = 0
+        front.marker.visible = false
+        setBolts(front.bolts, [2, 2, 2, 2])
+      }
+      const turn = station === 1 ? -1 : 1
+      key.position.set(-3.7 * turn, 7.8, bay.position.z + 5.3 * turn)
+      key.target.position.set(0, 0, bay.position.z)
+      rim.position.set(-key.position.x, 4.5, bay.position.z - 2.7 * turn)
+      poses = { ...target }
+      dirty = true
+    }
     let changed = dirty || resizePending
     for (const name of Object.keys(poses)) {
       if (Math.abs(target[name] - poses[name]) < .0002) {
@@ -332,38 +486,48 @@ export function createScene(host) {
       changed = true
       poses[name] += (target[name] - poses[name]) * mix
     }
-    state.bolts.forEach((progress, i) => {
-      if (Math.abs(progress - boltsShown[i]) > .0001) changed = true
-      boltsShown[i] = progress
-    })
-    if (!changed && state.phase === lastPhase) return
+    if (!changed && state.phase === lastPhase && !state.bolts.some((value, i) => value !== lastBolts[i]) &&
+      !state.links.some((value, i) => value !== lastLinks[i])) return
     lastPhase = state.phase
+    lastBolts = [...state.bolts]
+    lastLinks = [...state.links]
     if (resizePending || dirty) {
       const width = host.clientWidth
       const height = host.clientHeight
       if (!width || !height) return
       const aspect = width / height
-      const span = Math.max(5.15, 7.65 / aspect)
+      const span = linkFocus >= 0 ? Math.max(2.85, 4.45 / aspect) : Math.max(5.15, 7.65 / aspect)
       camera.left = -span * aspect / 2
       camera.right = span * aspect / 2
       camera.top = span / 2
       camera.bottom = -span / 2
       camera.near = .1
       camera.far = 42
-      camera.position.set(side ? -7.1 : 6.5, side ? 2.05 : 4.25, side ? 4.0 : 7.4)
-      camera.lookAt(0, 1.5, .72)
+      const bay = bays[station]
+      if (linkFocus >= 0) {
+        const linkSide = axles[station].links[linkFocus].x
+        camera.position.set(linkSide * (side ? -7 : 7), side ? 1.94 : 2.80, 4.9)
+        focus.set(linkSide * .94, 2.17, -.29)
+      } else {
+        camera.position.set(side ? -7.1 : 6.5, side ? 2.02 : 4.18, side ? 4.85 : 8.0)
+        focus.set(side ? 0 : -.24, 1.54, .75)
+      }
+      bay.localToWorld(camera.position)
+      camera.lookAt(bay.localToWorld(focus))
       camera.updateProjectionMatrix()
       renderer.setSize(width, height, false)
       resizePending = dirty = false
     }
 
-    const finalProgress = boltsShown.reduce((sum, value) => sum + Math.max(0, value - 1), 0) / 4
+    const { axle, bolts, links, marker } = axles[station]
+    const finalProgress = state.bolts.reduce((sum, value) => sum + Math.max(0, value - 1), 0) / 4
     const { x, z, pitch } = poses
     const supportedY = T.MathUtils.lerp(poses.height, seatedHeight - .055, poses.seat)
     const retreat = Math.max(0, (poses.release - .35) / .65)
     const lowering = Math.min(1, poses.release / .35)
     cart.position.set(x, 0, z + retreat * 2.35)
     cartShadow.position.set(cart.position.x, .007, cart.position.z)
+    wheels.forEach(wheel => { wheel.rotation.x = cart.position.z / .13 })
     deck.position.y = supportedY - lowering * (supportedY - 1.02)
     deck.rotation.x = pitch
     for (const { x, direction: sign, member } of scissors) {
@@ -376,25 +540,31 @@ export function createScene(host) {
     }
     axle.position.set(x, supportedY + (1 - poses.load) * .43 + .055 * finalProgress, z + (1 - poses.load) * .26)
     axle.rotation.x = pitch + (1 - poses.load) * .075
-    bolts.forEach((bolt, i) => {
-      const value = boltsShown[i]
-      bolt.visible = value > 0
-      bolt.position.y = -.46 + Math.min(1, value) * .22 + Math.max(0, value - 1) * .15
-      bolt.rotation.y = value * Math.PI * 5
+    setBolts(bolts, state.bolts)
+    links.forEach(({ arm, pin, x }, index) => {
+      const progress = state.links[index]
+      arm.rotation.x = .96 * (1 - Math.min(1, progress / .62))
+      pin.visible = progress > .62
+      pin.position.x = x * (1.56 + .39 * (1 - Math.max(0, (progress - .62) / .38)))
     })
     const nextBolt = state.phase === 4 || state.phase === 5
-      ? boltsShown.findIndex(value => value < (state.phase === 4 ? 1 : 2))
+      ? state.bolts.findIndex(value => value < (state.phase === 4 ? 1 : 2))
       : -1
-    boltMarker.visible = nextBolt >= 0
-    if (boltMarker.visible) {
+    marker.visible = nextBolt >= 0
+    if (marker.visible) {
       const [markerX, markerZ] = mountingPoints[nextBolt]
-      boltMarker.position.set(markerX, bolts[nextBolt].position.y - .065, markerZ)
+      marker.position.set(markerX, bolts[nextBolt].position.y - .065, markerZ)
     }
+    linkMarker.visible = linkFocus >= 0
+    if (linkMarker.visible) linkMarker.position.x = links[linkFocus].x * 1.69
     guides.visible = state.phase === 2 || state.phase === 3 && poses.seat < .99
     renderer.render(scene, camera)
   }
 
   const up = new T.Vector3(0, 1, 0)
   let lastPhase = -1
+  let lastLinkFocus = -1
+  let lastBolts = []
+  let lastLinks = []
   return { draw, setSide(value) { side = value; dirty = true } }
 }

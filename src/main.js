@@ -1,5 +1,6 @@
 import './style.css'
 import { createScene } from './scene.js'
+import { assemblies } from './assembly.js'
 
 const byId = id => document.getElementById(id)
 const steps = byId('steps')
@@ -7,9 +8,9 @@ const controls = byId('controls')
 const action = byId('action')
 const feedback = byId('feedback')
 const prefersReduced = matchMedia('(prefers-reduced-motion: reduce)')
-const freshState = () => ({
-  phase: 0, height: .95, pitch: -6, x: .24, push: 0,
-  loaded: false, seated: false, released: false, bolts: [0, 0, 0, 0]
+const freshState = (station = 0) => ({
+  station, phase: 0, height: .95, pitch: -6, x: .24, push: 0,
+  loaded: false, seated: false, released: false, bolts: [0, 0, 0, 0], links: [0, 0]
 })
 let state = { ...freshState(), sound: false, motion: !prefersReduced.matches }
 let side = false
@@ -24,16 +25,10 @@ try {
   console.error(error)
 }
 
-const phases = [
-  ['承托', '把总成落到承托架上。观察托垫与副车架接触。'],
-  ['调姿', '升高托台并调平。先留出推入车底的间隙。'],
-  ['对位', '推入车底并横移承托架，让两个绿色定位销对准车身导向孔。'],
-  ['落座', '沿安装方向垂直上升。定位销进入导向孔，四处安装面靠近。'],
-  ['预紧', '按提示逐颗带入螺栓。四颗都带入后再做最终紧固。'],
-  ['紧固', '按高亮顺序逐颗紧固。观察螺栓旋入以及安装面间隙收拢。'],
-  ['检查', '降下并撤开承托架，检查总成是否保持贴合。']
-]
-const names = ['车左前', '车右后', '车右前', '车左后']
+const assembly = () => assemblies[state.station]
+const connecting = () => state.station === 1 && state.phase === 6
+const linkNames = ['车左连杆', '车右连杆']
+const viewLabel = () => side ? '反侧低视角' : connecting() ? '连杆近景' : assembly().view
 const withinSetup = () => Math.abs(Math.round(state.height * 100) - 178) <= 12 && Math.abs(state.pitch) <= 2
 const withinAlignment = () => state.push >= .97 && Math.abs(state.x) <= .06
 const inProgress = () => animation !== null
@@ -69,6 +64,7 @@ function playSound(kind) {
 function refreshStatus() {
   const phase = state.phase
   const busy = inProgress()
+  const names = assembly().bolts
   let label
   let message
   let allowed = false
@@ -93,6 +89,9 @@ function refreshStatus() {
     const count = state.bolts.filter(value => value >= (phase === 4 ? 1 : 2)).length
     const operation = phase === 4 ? '预紧' : '最终紧固'
     message = busy ? `${names[count]} · ${operation}中` : `已${operation} ${count} / 4 · 下一颗 ${names[count]}`
+  } else if (connecting()) {
+    const count = state.links.filter(value => value === 1).length
+    message = busy ? '连杆正在对孔并插销。' : `已连接 ${count} / 2 · 下一侧 ${linkNames[count]}`
   } else {
     label = '撤架并检查'
     message = busy ? '托台下降，承托架退出。' : '四颗螺栓已完成最终紧固。'
@@ -100,10 +99,12 @@ function refreshStatus() {
   }
 
   if (state.released && !busy) {
-    label = '重新装配'
-    message = '装配完成 · 承托架已撤出，总成保持落座。'
+    label = state.station === 0 ? '继续装配后副车架' : '从前副车架重玩'
+    message = state.station === 0
+      ? '前副车架保持落座，可以转到车尾。'
+      : '前后副车架均通过模拟检查。'
   }
-  action.hidden = phase === 4 || phase === 5
+  action.hidden = phase === 4 || phase === 5 || connecting()
   action.textContent = label ?? ''
   action.disabled = !allowed || busy
   feedback.classList.toggle('ready', allowed && !busy)
@@ -115,6 +116,13 @@ function refreshStatus() {
     button.disabled = busy || index !== next
     button.classList.toggle('completed', complete)
     button.textContent = `${names[index]} · ${complete ? '完成 ✓' : index === next ? (busy ? '旋入中' : '旋入') : '待操作'}`
+  })
+  controls.querySelectorAll('button[data-link]').forEach((button, index) => {
+    const complete = state.links[index] === 1
+    const next = state.links.findIndex(value => value < 1)
+    button.disabled = busy || index !== next
+    button.classList.toggle('completed', complete)
+    button.textContent = `${linkNames[index]} · ${complete ? '完成 ✓' : busy && index === next ? '连接中' : '对孔插销'}`
   })
 }
 
@@ -151,6 +159,9 @@ function dial(key, label, min, max, increment, format, target) {
 function render() {
   controls.replaceChildren()
   steps.replaceChildren()
+  const { title, phases, bolts: names } = assembly()
+  byId('assembly-title').textContent = title
+  byId('view-label').textContent = viewLabel()
   phases.forEach(([label], index) => {
     const item = document.createElement('li')
     item.textContent = label
@@ -167,20 +178,23 @@ function render() {
   } else if (state.phase === 2) {
     dial('push', '推入行程', 0, 1, .01, value => `${Math.round(value * 100)}%`, '目标 97%–100%')
     dial('x', '横向偏移', -.45, .45, .01, value => `${Math.round(value * 100)} 格`, '目标 −6 至 +6 格（模拟刻度）')
-  } else if (state.phase === 4 || state.phase === 5) {
+  } else if (state.phase === 4 || state.phase === 5 || connecting()) {
     const grid = document.createElement('div')
     grid.className = 'fasteners'
-    names.forEach((name, i) => {
+    const links = connecting()
+    const labels = links ? linkNames : names
+    labels.forEach((name, i) => {
       const button = document.createElement('button')
       button.type = 'button'
-      button.dataset.bolt = String(i)
+      button.dataset[links ? 'link' : 'bolt'] = String(i)
       button.setAttribute('aria-label', name)
-      button.addEventListener('click', () => fasten(i))
+      button.addEventListener('click', () => links ? connectLink(i) : fasten(i))
       grid.append(button)
     })
     controls.append(grid)
   } else if (state.released) {
-    controls.innerHTML = '<ul class="checklist"><li>定位销已入孔</li><li>四处安装面已贴合</li><li>四颗螺栓均已完成最终紧固</li></ul>'
+    const links = state.station === 1 ? '<li>两侧连杆连接销已入孔</li>' : ''
+    controls.innerHTML = `<ul class="checklist"><li>定位销已入孔</li><li>四处安装面已贴合</li><li>四颗螺栓均已完成最终紧固</li>${links}</ul>`
   }
 
   refreshStatus()
@@ -202,16 +216,39 @@ function fasten(index) {
   const start = state.bolts[index]
   playSound(target === 2 ? 'tighten' : 'place')
   animate(target === 2 ? 720 : 540, progress => {
-    state.bolts[index] = start + progress
+    state.bolts[index] = start + progress * (2 - progress)
   }, () => {
     state.bolts[index] = target
     if (state.bolts.every(value => value === target)) {
-      state.phase++
-      render()
+      advance()
     } else {
       refreshStatus()
     }
   })
+}
+
+function connectLink(index) {
+  if (inProgress() || !connecting() || index !== state.links.findIndex(value => value < 1)) return
+  playSound('place')
+  animate(840, progress => {
+    state.links[index] = progress
+  }, () => {
+    if (state.links.every(value => value === 1)) advance()
+    else refreshStatus()
+  })
+}
+
+function inspect() {
+  if (state.released) {
+    state = { ...state, ...freshState(1 - state.station) }
+    side = false
+    scene?.setSide(false)
+    render()
+  } else {
+    state.released = true
+    playSound('check')
+    transition(770, render)
+  }
 }
 
 action.addEventListener('click', () => {
@@ -233,20 +270,16 @@ action.addEventListener('click', () => {
       playSound('place')
       transition(650, advance)
       break
-    case 6:
-      if (state.released) {
-        state = { ...state, ...freshState() }
-        render()
-      } else {
-        state.released = true
-        playSound('check')
-        transition(770, render)
-      }
-      break
+    default:
+      if (!connecting()) inspect()
   }
 })
 function advance() {
   state.phase++
+  if (connecting()) {
+    side = false
+    scene?.setSide(false)
+  }
   render()
 }
 
@@ -269,7 +302,7 @@ byId('motion').addEventListener('click', () => {
 byId('view').addEventListener('click', () => {
   side = !side
   scene?.setSide(side)
-  byId('view-label').textContent = side ? '反侧低视角' : '车头侧视'
+  byId('view-label').textContent = viewLabel()
 })
 
 function frame(now) {
