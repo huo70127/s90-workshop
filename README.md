@@ -6,6 +6,6 @@
 
 本分支存放由 GitHub Pages 从仓库根目录发布的静态文件。Three.js 源码和本地构建说明见 [feat/procedural-assembly-v1](https://github.com/huo70127/s90-workshop/tree/feat/procedural-assembly-v1)。
 
-旧版试玩仍可通过页面上的「旧版试玩」进入。
+默认工位使用旧版车底原图及分层装配动画，可随时切换至 3D 结构视图。旧版试玩可通过页面上的「旧版试玩」进入。
 
 工作台贴图与环境光源来自 Poly Haven，按 CC0 使用。[Wood Table 001](https://polyhaven.com/a/wood_table_001) · [Studio Small 03](https://polyhaven.com/a/studio_small_03)
