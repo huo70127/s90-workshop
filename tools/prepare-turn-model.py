@@ -118,6 +118,7 @@ if detail:
         "gloss_black": make_material("Gloss black trim", 0x151719, .16, .24, coat=.25),
         "grille_metal": make_material("Grille chrome", 0xD4CCBE, .91, .19),
         "grille_slat": make_material("Grille slat chrome", 0xDED1BB, .79, .17),
+        "body_chrome": make_material("Body chrome", 0xE1DBD0, .86, .145),
         "brake_atlas": make_material("Front rotor", 0xFFFFFF, .89, .31),
         "caliper": make_material("Cast caliper", 0x8D8C83, .72, .41),
     })
@@ -159,6 +160,8 @@ def material_key(obj, prior):
             return "gloss_black"
         if obj.name in {"Grille", "Emblem Front"} and name == "chrome":
             return "grille_metal"
+        if name == "chrome" and any(collection.name == "BodyPanels" for collection in obj.users_collection):
+            return "body_chrome"
         if obj.name == "Brake Disc FL" and name == "disc.001":
             return "brake_atlas"
         if obj.name == "Caliper FL" and name == "caliper":
@@ -247,6 +250,18 @@ def build_diagonal_grille(grille):
     high = max(point.y for point in hull)
     middle = (low + high) / 2
     edges = [(point, hull[(index + 1) % len(hull)]) for index, point in enumerate(hull)]
+    chrome_vertices = set()
+    carrier_vertices = set()
+    for face in mesh.polygons:
+        material_name = mesh.materials[face.material_index].name
+        if material_name == "Chrome":
+            chrome_vertices.update(face.vertices)
+        elif material_name == "Black Glossy":
+            carrier_vertices.update(face.vertices)
+    to_local = grille.matrix_world.inverted()
+    setback = to_local.to_3x3() @ Vector((0, .105, 0))
+    for index in carrier_vertices - chrome_vertices - original_slats:
+        mesh.vertices[index].co += setback
     edit = bmesh.new()
     edit.from_mesh(mesh)
     bmesh.ops.delete(edit, geom=[vertex for vertex in edit.verts if vertex.index in original_slats], context="VERTS")
@@ -254,7 +269,6 @@ def build_diagonal_grille(grille):
     edit.free()
     bpy.context.view_layer.update()
     backing = BVHTree.FromObject(grille, bpy.context.evaluated_depsgraph_get())
-    to_local = grille.matrix_world.inverted()
     ray_direction = to_local.to_3x3() @ Vector((0, 1, 0))
     profile = [(-.009, .014), (.009, .014), (.009, -.002), (.0045, -.008),
                (-.0045, -.008), (-.009, -.002)]
@@ -269,7 +283,8 @@ def build_diagonal_grille(grille):
             profile_point = Vector((abs(x), z))
             if not all((b - a).cross(profile_point - a) >= .006 * (b - a).length for a, b in edges):
                 continue
-            y = -2.509 + .242 * x * x + .008 * t
+            # The insert's center sits behind its outer ends, leaving a shadow line at the rim.
+            y = -2.471 + .045 * (1 - (x / .45) ** 2) + .006 * t
             hit, _, _, _ = backing.ray_cast(to_local @ Vector((x, -3, z)), ray_direction)
             if hit is not None:
                 y = min(y, (grille.matrix_world @ hit).y - .008)

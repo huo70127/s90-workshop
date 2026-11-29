@@ -355,7 +355,7 @@ function createContactShadows(scene, bays) {
 }
 
 export function buildWorkbench(scene, refresh, {
-  width = 11.7, depth = 15.8, x = 0, z = -axleSpacing / 2, yaw = 0, grain = 0
+  width = 11.7, depth = 15.8, x = 0, z = -axleSpacing / 2, yaw = 0, grain = 0, albedo = worktopUrl
 } = {}) {
   const worktop = new T.MeshPhysicalMaterial({
     color: 0x88745c, roughness: 1, envMapIntensity: .25, specularIntensity: .21,
@@ -366,7 +366,7 @@ export function buildWorkbench(scene, refresh, {
   bench.castShadow = false
   bench.rotation.y = yaw
   const maps = {
-    map: worktopUrl,
+    map: albedo,
     normalMap: worktopNormalUrl,
     roughnessMap: worktopRoughnessUrl
   }
