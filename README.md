@@ -7,3 +7,5 @@
 本分支存放由 GitHub Pages 从仓库根目录发布的静态文件。Three.js 源码和本地构建说明见 [feat/procedural-assembly-v1](https://github.com/huo70127/s90-workshop/tree/feat/procedural-assembly-v1)。
 
 旧版试玩仍可通过页面上的「旧版试玩」进入。
+
+工作台木纹来自 Poly Haven 的 [Wood Table 001](https://polyhaven.com/a/wood_table_001)（CC0）。
