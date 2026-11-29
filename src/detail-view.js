@@ -3,8 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { buildDeskLamp, buildWorkbench } from './scene.js'
-import { buildVisibleBrake } from './body-turn.js'
-import carUrl from './models/s90-turn.glb?url'
+import carUrl from './models/s90-detail.glb?url'
 import './car-viewer.css'
 import './detail-view.css'
 
@@ -18,24 +17,51 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const maximumAngle = 10
 
 function studioReflections(renderer) {
+  const image = Object.assign(document.createElement('canvas'), { width: 256, height: 64 })
+  const paint = image.getContext('2d')
+  const vertical = paint.createLinearGradient(0, 0, 0, image.height)
+  vertical.addColorStop(0, '#fff0')
+  vertical.addColorStop(.17, '#fff9')
+  vertical.addColorStop(.39, '#fff')
+  vertical.addColorStop(.62, '#fff')
+  vertical.addColorStop(.86, '#fff9')
+  vertical.addColorStop(1, '#fff0')
+  paint.fillStyle = vertical
+  paint.fillRect(0, 0, image.width, image.height)
+  const horizontal = paint.createLinearGradient(0, 0, image.width, 0)
+  horizontal.addColorStop(0, '#fff0')
+  horizontal.addColorStop(.12, '#fff')
+  horizontal.addColorStop(.88, '#fff')
+  horizontal.addColorStop(1, '#fff0')
+  paint.globalCompositeOperation = 'destination-in'
+  paint.fillStyle = horizontal
+  paint.fillRect(0, 0, image.width, image.height)
+  const diffusion = new THREE.CanvasTexture(image)
+
   const room = new THREE.Scene()
-  room.background = new THREE.Color(0x40392e)
+  room.background = new THREE.Color(0x434243)
   const panels = [
-    { position: [-4, 3.9, 3.7], size: [4, .9], color: 0xffeee2, intensity: 5.4 },
-    { position: [0, 2.0, 5.6], size: [8, .62], color: 0xf1e9df, intensity: 3.5 },
-    { position: [1.9, 4.3, -2.6], size: [4.7, .9], color: 0xffcf96, intensity: 5.1 },
-    { position: [0, .77, 4.9], size: [8.2, .47], color: 0xece2cc, intensity: 1.7 }
+    // Long reflectors cover the hood and both doors at the reference camera angle.
+    { position: [1.45, 3.73, -7.65], size: [11, .25], color: 0xffe7cb, intensity: 2.7, yaw: 0, roll: -.19 },
+    { position: [3.65, 3.60, 5.6], size: [12, .83], color: 0xe6ecf2, intensity: 3.8, yaw: Math.PI },
+    { position: [2.05, .15, 5.45], size: [13, 1.05], color: 0xf2cca4, intensity: 1.22, yaw: Math.PI },
+    { position: [-6.2, 1.65, -3.4], size: [5.1, 2.6], color: 0xffedde, intensity: 4.35, yaw: 1.08 },
+    { position: [1.8, 4.6, -2.6], size: [5.2, .63], color: 0xffcd97, intensity: 2.6, yaw: -.35 },
   ]
-  for (const { position, size, color, intensity } of panels) {
-    const material = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(intensity) })
+  for (const { position, size, color, intensity, yaw, roll = 0 } of panels) {
+    const material = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(color).multiplyScalar(intensity), map: diffusion, transparent: true, depthWrite: false
+    })
     const reflector = new THREE.Mesh(new THREE.PlaneGeometry(...size), material)
     reflector.position.set(...position)
-    reflector.lookAt(0, .9, 0)
+    reflector.rotation.y = yaw
+    reflector.rotateZ(roll)
     room.add(reflector)
   }
   const generator = new THREE.PMREMGenerator(renderer)
-  const map = generator.fromScene(room, .025)
+  const map = generator.fromScene(room, .019)
   generator.dispose()
+  diffusion.dispose()
   for (const reflector of room.children) {
     reflector.geometry.dispose()
     reflector.material.dispose()
@@ -95,18 +121,27 @@ function setCarFinish(car) {
     part.castShadow = !material.transparent
     switch (material.name) {
       case 'Workshop Midnight blue':
-        material.color.set(0x102b3a)
-        material.metalness = .58
-        material.roughness = .225
-        material.clearcoat = .65
-        material.clearcoatRoughness = .17
+        material.color.set(0x0e3142)
+        material.metalness = .61
+        material.roughness = .205
+        material.clearcoat = .70
+        material.clearcoatRoughness = .115
         break
       case 'Workshop Polished steel':
         material.roughness = .29
         break
       case 'Workshop Smoke glass':
-        material.opacity = .29
+        material.opacity = .37
         material.roughness = .18
+        break
+      case 'Workshop Front rotor':
+        material.metalness = .7
+        material.roughness = .34
+        material.envMapIntensity = 1.25
+        break
+      case 'Workshop Clear lamp cover':
+      case 'Workshop Turn signal lens':
+        material.side = THREE.FrontSide
         break
     }
   })
@@ -227,10 +262,7 @@ async function start() {
   car.rotation.y = -Math.PI / 2
   car.position.set(0, -.175, .61)
   setCarFinish(car)
-  const brake = buildVisibleBrake()
-  brake.position.add(car.position)
-  brake.position.z += .045
-  cradle.add(car, brake)
+  cradle.add(car)
 
   quality.addEventListener('change', event => {
     selectedRatio = Number(event.target.value)

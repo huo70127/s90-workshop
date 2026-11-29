@@ -19,6 +19,14 @@ npm run dev
 
 `/3d/detail/` 提供固定机位的画质对照。实时 3D 与旧版原图等宽展示，支持在同一机位切换 1.5×、3×、4.5× 渲染倍率，或将车身沿托架支点掀起 10°。界面显示实际画布尺寸，动画播放时用 1.5× 渲染，停稳后恢复所选倍率。
 
+画质对照使用独立的细节车模。它保留大灯内件的原始贴图、格栅条和更细的引擎盖及门板网格。以下命令从原始 Blender 文件重新导出该资产。
+
+```sh
+blender --background --disable-autoexec downloaded.blend --python tools/prepare-turn-model.py -- /tmp/s90-detail-raw.glb --detail
+npm install --prefix /tmp/s90-model-tools @gltf-transform/core@4.5.1 @gltf-transform/extensions@4.5.1 @gltf-transform/functions@4.5.1 meshoptimizer@1.3.0
+NODE_PATH=/tmp/s90-model-tools/node_modules node tools/optimize-detail-model.cjs /tmp/s90-detail-raw.glb src/models/s90-detail.glb
+```
+
 ## 操作
 
 放上承托架后，拖动滑块或点按两侧的加减按钮。将升降与倾角调入目标区间，再推入车底并校正横向偏移。入位后，按高亮提示逐颗完成预紧与最终紧固，然后降下托台并撤架检查。前副车架检查通过后，点击继续装配，镜头转至同一车身的车尾。后副车架紧固后，逐侧对孔插销，再撤架检查。可切换结构视图和关闭动效。装配音效会在操作后播放，使用设备媒体音量。

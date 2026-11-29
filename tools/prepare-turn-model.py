@@ -2,10 +2,11 @@
 
 blender --background --disable-autoexec downloaded.blend --python tools/prepare-turn-model.py -- /tmp/s90-turn.glb
 
-Append --front-wheel after the output path to export only the wheel used by the viewer.
+Append --front-wheel to export the viewer's wheel or --detail to preserve the studio close-up details.
 """
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import bpy
 
@@ -16,6 +17,9 @@ INTERIOR = {"Dashboard", "Driver Seat", "Passenger Seat", "Rear Seats", "Floor",
 WHEEL_PREFIXES = ("Tire ", "Rim ", "Brake Disc ", "Caliper ")
 export_args = sys.argv[sys.argv.index("--") + 1:]
 front_wheel_only = "--front-wheel" in export_args
+detail = "--detail" in export_args
+CLOSE_UP_PANELS = {"Hood", "Fender Front", "Door Front", "Door Rear", "Bumper Front"}
+CLOSE_UP_PARTS = {"Emblem Grille", "Foglight Glass", "Foglight Reflector", "Foglight Shell", "Wheelhub FL"}
 
 def select(obj):
     names = {collection.name for collection in obj.users_collection}
@@ -23,6 +27,8 @@ def select(obj):
         return False
     if front_wheel_only:
         return "Wheels" in names and obj.name in {"Tire FL", "Rim FL"}
+    if detail and obj.name in CLOSE_UP_PARTS:
+        return True
     if names & EXTERIOR:
         return True
     if obj.name in OTHER or obj.name in INTERIOR:
@@ -59,8 +65,73 @@ materials = {
     "rear": make_material("Tail lamp", 0x9E2C24, .35, .26),
 }
 
+atlas_directory = TemporaryDirectory() if detail else None
+
+
+def atlas_texture(material, source, input_name, size, color_space, normal=False):
+    image = bpy.data.images[source].copy()
+    image.scale(size, size)
+    image.file_format = "JPEG"
+    path = Path(atlas_directory.name) / (Path(source).stem + ".jpg")
+    image.save(filepath=str(path))
+    image = bpy.data.images.load(str(path))
+    image.colorspace_settings.name = color_space
+
+    tree = material.node_tree
+    texture = tree.nodes.new("ShaderNodeTexImage")
+    texture.image = image
+    output = texture.outputs["Color"]
+    if normal:
+        normal_map = tree.nodes.new("ShaderNodeNormalMap")
+        tree.links.new(output, normal_map.inputs["Color"])
+        output = normal_map.outputs["Normal"]
+    tree.links.new(output, tree.nodes.get("Principled BSDF").inputs[input_name])
+
+
+if detail:
+    materials.update({
+        "lamp_atlas": make_material("Lamp internals", 0xFFFFFF, 1, .85),
+        "lamp_lens": make_material("Clear lamp cover", 0xDCE6E9, .02, .10, alpha=.16, coat=.42),
+        "light_guide": make_material("Daylight guide", 0xD8E5E4, .12, .29, coat=.16),
+        "turn_lens": make_material("Turn signal lens", 0xCFD8D4, .13, .19, alpha=.24),
+        "gloss_black": make_material("Gloss black trim", 0x151719, .16, .24, coat=.25),
+        "grille_metal": make_material("Grille chrome", 0xD4CCBE, .91, .19),
+        "grille_slat": make_material("Grille slat chrome", 0xC3B9AA, .93, .19),
+        "brake_atlas": make_material("Front rotor", 0xFFFFFF, .89, .31),
+        "caliper": make_material("Cast caliper", 0x8D8C83, .72, .41),
+    })
+    for image_name, socket, color_space in (
+        ("Base_Color", "Base Color", "sRGB"),
+        ("Metallic", "Metallic", "Non-Color"),
+        ("Roughness", "Roughness", "Non-Color"),
+        ("Normal_OpenGL", "Normal", "Non-Color"),
+    ):
+        atlas_texture(materials["lamp_atlas"], f"Headlight Insides_{image_name}.jpg", socket,
+                      1024, color_space, normal=socket == "Normal")
+    atlas_texture(materials["brake_atlas"], "BrakediscAlbedo.png.001", "Base Color", 512, "sRGB")
+
+
 def material_key(obj, prior):
     name = prior.name.lower() if prior else ""
+    if detail:
+        if prior == materials["grille_slat"]:
+            return "grille_slat"
+        if name == "headlight insides":
+            return "lamp_atlas"
+        if name == "glass headlights":
+            return "lamp_lens"
+        if name == "glassrunninglight":
+            return "light_guide"
+        if name in {"turnsignal", "heaxagon glass"}:
+            return "turn_lens"
+        if name in {"black glass", "black glossy"}:
+            return "gloss_black"
+        if obj.name in {"Grille", "Emblem Front"} and name == "chrome":
+            return "grille_metal"
+        if obj.name == "Brake Disc FL" and name == "disc.001":
+            return "brake_atlas"
+        if obj.name == "Caliper FL" and name == "caliper":
+            return "caliper"
     if obj.name.startswith("Brake Disc") or "disc" in name or "metal rough" in name:
         return "brake"
     if "car paint" in name:
@@ -84,6 +155,15 @@ def material_key(obj, prior):
     return "black"
 
 def budget(obj):
+    if detail:
+        if obj.name in CLOSE_UP_PANELS:
+            return 34500
+        if obj.name == "Grille":
+            return 38500
+        if obj.name in {"Brake Disc FL", "Caliper FL"}:
+            return 11000
+        if any(collection.name == "Headlights" for collection in obj.users_collection):
+            return 13600
     if obj.name.startswith("Tire "):
         return 1300
     if obj.name.startswith("Rim "):
@@ -98,12 +178,50 @@ def budget(obj):
         return 1600
     return 1650
 
+
+def finish_grille_slats(grille):
+    mesh = grille.data
+    adjoining = [set() for _ in mesh.vertices]
+    for edge in mesh.edges:
+        a, b = edge.vertices
+        adjoining[a].add(b)
+        adjoining[b].add(a)
+
+    # The source has individual narrow bars and a wide backing in the same black material.
+    # Polish only the bars' front faces so their dark sides and gaps are still visible.
+    unvisited = set(range(len(mesh.vertices)))
+    slats = set()
+    while unvisited:
+        start = unvisited.pop()
+        component = [start]
+        for vertex in component:
+            neighbors = adjoining[vertex] & unvisited
+            unvisited.difference_update(neighbors)
+            component.extend(neighbors)
+        x = [(grille.matrix_world @ mesh.vertices[i].co).x for i in component]
+        if max(x) - min(x) < .04:
+            slats.update(component)
+
+    index = len(mesh.materials)
+    mesh.materials.append(materials["grille_slat"])
+    normal_matrix = grille.matrix_world.to_3x3().inverted().transposed()
+    for face in mesh.polygons:
+        if face.vertices[0] in slats and (normal_matrix @ face.normal).normalized().y < -.65:
+            face.material_index = index
+
+
+if detail:
+    finish_grille_slats(bpy.data.objects["Grille"])
+
 source_objects = [obj for obj in bpy.data.objects if select(obj)]
 for source in source_objects:
     paint_shell = any(collection.name == "BodyPanels" for collection in source.users_collection)
     for mod in source.modifiers:
         if mod.type == "SUBSURF":
-            mod.levels = min(mod.levels, 2 if paint_shell else 1)
+            if detail and (source.name in CLOSE_UP_PANELS or source.name in {"Grille", "Glass Headlight"}):
+                mod.levels = 2
+            else:
+                mod.levels = min(mod.levels, 2 if paint_shell else 1)
         if mod.type == "NODES":
             mod.show_viewport = False
 
@@ -115,12 +233,14 @@ for source in source_objects:
     if not geometry.polygons:
         continue
     geometry.transform(evaluated.matrix_world)
-    for idx, prior in enumerate(list(geometry.materials)):
-        geometry.materials[idx] = materials[material_key(source, prior)]
+    keys = [material_key(source, prior) for prior in geometry.materials]
+    for idx, key in enumerate(keys):
+        geometry.materials[idx] = materials[key]
     if not geometry.materials:
         geometry.materials.append(materials[material_key(source, None)])
-    for uv in list(geometry.uv_layers):
-        geometry.uv_layers.remove(uv)
+    if not {"lamp_atlas", "brake_atlas"}.intersection(keys):
+        for uv in list(geometry.uv_layers):
+            geometry.uv_layers.remove(uv)
     output = bpy.data.objects.new(source.name + " exported", geometry)
     bpy.context.collection.objects.link(output)
     if len(geometry.polygons) > budget(source):
@@ -144,3 +264,5 @@ merged.data.calc_loop_triangles()
 print("Turn mesh triangles:", len(merged.data.loop_triangles))
 bpy.ops.export_scene.gltf(filepath=str(Path(export_args[0])),
                          export_format="GLB", use_selection=True, export_animations=False)
+if atlas_directory:
+    atlas_directory.cleanup()
