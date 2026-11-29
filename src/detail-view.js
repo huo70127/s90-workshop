@@ -40,14 +40,15 @@ function studioReflections(renderer, lampRig) {
   const diffusion = new THREE.CanvasTexture(image)
 
   const room = new THREE.Scene()
-  room.background = new THREE.Color(0x434243)
+  room.background = new THREE.Color(0x4a4d4e)
   const capturePoint = new THREE.Vector3(0, .95, 0)
   const panels = [
     // Long reflectors cover the hood and both doors at the reference camera angle.
-    { position: [1.45, 3.73, -7.65], size: [11, .25], color: 0xf1eee8, intensity: 2.7, yaw: 0, roll: -.19, spill: .46 },
-    { position: [3.65, 3.60, 5.6], size: [12, .83], color: 0xe6ecf2, intensity: 3.8, yaw: Math.PI, spill: .18 },
-    { position: [2.05, .15, 5.45], size: [13, 1.05], color: 0xddd0be, intensity: 1.13, yaw: Math.PI },
-    { position: [-6.2, 1.65, -3.4], size: [5.1, 2.6], color: 0xffedde, intensity: 4.35, yaw: 1.08 },
+    { position: [2.05, 3.79, -7.65], size: [11.5, .19], color: 0xf1eee8, intensity: 3.95, yaw: 0, roll: -.18, spill: .46 },
+    { position: [4.35, 3.66, 5.6], size: [13, .94], color: 0xecf0f1, intensity: 5.25, yaw: Math.PI, spill: .19 },
+    { position: [3.9, 1.22, 5.8], size: [12.6, 1.10], color: 0xdde5ec, intensity: 1.62, yaw: Math.PI },
+    { position: [2.05, .15, 5.45], size: [13, 1.05], color: 0xddd0be, intensity: 1.25, yaw: Math.PI },
+    { position: [-6.2, 1.65, -3.4], size: [5.5, 2.6], color: 0xffedde, intensity: 5.1, yaw: 1.08 },
     { position: [1.8, 4.6, -2.6], size: [5.2, .63], color: 0xffcd97, intensity: 2.6, yaw: -.35 },
   ]
   const softboxes = panels.map(({ position, size, color, intensity, yaw, roll = 0 }) => {
@@ -144,18 +145,37 @@ function setCarFinish(car) {
     part.castShadow = !material.transparent
     switch (material.name) {
       case 'Workshop Midnight blue':
-        material.color.set(0x0e3142)
-        material.metalness = .61
-        material.roughness = .205
-        material.clearcoat = .70
-        material.clearcoatRoughness = .115
+        material.color.set(0x10384a)
+        material.metalness = .65
+        material.roughness = .186
+        material.clearcoat = .81
+        material.clearcoatRoughness = .086
         break
       case 'Workshop Polished steel':
         material.roughness = .29
         break
       case 'Workshop Smoke glass':
-        material.opacity = .37
-        material.roughness = .18
+        material.color.set(0x5f6667)
+        material.opacity = .225
+        material.roughness = .13
+        break
+      case 'Workshop Grille chrome':
+        material.envMapIntensity = 1.23
+        break
+      case 'Workshop Grille slat chrome':
+        material.color.set(0xd1c4af)
+        material.metalness = .59
+        material.envMapIntensity = 1.38
+        break
+      case 'Workshop Front seat upholstery':
+      case 'Workshop Rear seat upholstery':
+        material.color.set(0xd2b692)
+        material.roughness = .64
+        break
+      case 'Workshop Console trim':
+      case 'Workshop Front door trim':
+      case 'Workshop Rear door trim':
+        material.color.set(0xd2bfa3)
         break
       case 'Workshop Front rotor':
         material.metalness = .7
@@ -179,10 +199,13 @@ async function start() {
   renderer.shadowMap.autoUpdate = false
 
   const scene = new THREE.Scene()
-  const camera = new THREE.PerspectiveCamera(22, 1.5, .1, 28)
-  camera.position.set(-5.05, 2.06, 7.35)
-  camera.lookAt(-.04, .94, .03)
+  const camera = new THREE.PerspectiveCamera(20.25, 1.5, .1, 28)
+  camera.position.set(-5.8, 2.03, 6.96)
+  camera.lookAt(-.18, .94, -.11)
   scene.add(new THREE.HemisphereLight(0xffebd0, 0xbb9571, .67))
+  const sideFill = new THREE.DirectionalLight(0xe8f4ff, .47)
+  sideFill.position.set(-1.8, 3.2, 6)
+  scene.add(sideFill)
   const key = new THREE.DirectionalLight(0xffebd3, 1.48)
   key.position.set(-3.2, 6, 3.6)
   key.castShadow = true

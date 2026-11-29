@@ -11,11 +11,14 @@ async function optimize(input, output) {
 
   for (const mesh of document.getRoot().listMeshes()) {
     for (const primitive of mesh.listPrimitives()) {
-      const name = primitive.getMaterial().getName()
+      const material = primitive.getMaterial()
+      const name = material.getName()
       let ratio = .47
       if (name === 'Workshop Midnight blue') ratio = .57
-      if (/Lamp internals|Daylight guide|Grille.*chrome|Front rotor|Cast caliper/.test(name)) ratio = .84
-      if (!/Lamp internals|Front rotor/.test(name)) primitive.setAttribute('TEXCOORD_0', null)
+      if (/Lamp internals|Daylight guide|Grille.*chrome|Front rotor|Cast caliper|upholstery|Dashboard|Steering wheel/.test(name)) ratio = .84
+      if (!material.getBaseColorTexture() && !material.getNormalTexture() && !material.getMetallicRoughnessTexture()) {
+        primitive.setAttribute('TEXCOORD_0', null)
+      }
       simplifyPrimitive(primitive, { simplifier: MeshoptSimplifier, ratio, error: .0012 })
     }
   }

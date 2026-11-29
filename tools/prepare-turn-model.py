@@ -20,6 +20,18 @@ front_wheel_only = "--front-wheel" in export_args
 detail = "--detail" in export_args
 CLOSE_UP_PANELS = {"Hood", "Fender Front", "Door Front", "Door Rear", "Bumper Front"}
 CLOSE_UP_PARTS = {"Emblem Grille", "Foglight Glass", "Foglight Reflector", "Foglight Shell", "Wheelhub FL"}
+CABIN_PARTS = {"CenterConsole", "SteeringWheel", "SteeringWheel Emblem", "SteeringColumn",
+               "InfoTainment Screen", "Vents", "Knobs", "RearviewMirror", "Plane.057", "Plane.027"}
+CABIN_MATERIALS = {
+    "front seat": ("Front seat upholstery", "Front_Seat_Base_Color Tan.png", "Front_Seat_Normal_OpenGL.png", 768),
+    "rear seats": ("Rear seat upholstery", "Rear Seats_Base_Color Tan.png", "Rear Seats_Normal_OpenGL.png", 768),
+    "dashboard": ("Dashboard trim", "Dashboard_Base_Color Tan.png", "Dashboard_Normal_OpenGL.png.001", 512),
+    "centerconsole": ("Console trim", "CenterConsole_Base_Color Tan.png", None, 384),
+    "steeringwheel": ("Steering wheel", "Steeringwheel_Base_Color Tan.png", None, 384),
+    "doorpanelfront": ("Front door trim", "DoorPanelFront_Base_Color Tan.png", None, 512),
+    "doorpanelrear": ("Rear door trim", "DoorPanelRear_Base_Color Tan.png", None, 512),
+    "infotainmentscreen": ("Console display", "infotainmentscreen.jpg", None, 384),
+}
 
 def select(obj):
     names = {collection.name for collection in obj.users_collection}
@@ -27,7 +39,7 @@ def select(obj):
         return False
     if front_wheel_only:
         return "Wheels" in names and obj.name in {"Tire FL", "Rim FL"}
-    if detail and obj.name in CLOSE_UP_PARTS:
+    if detail and (obj.name in CLOSE_UP_PARTS or obj.name.strip() in CABIN_PARTS):
         return True
     if names & EXTERIOR:
         return True
@@ -66,11 +78,14 @@ materials = {
 }
 
 atlas_directory = TemporaryDirectory() if detail else None
+textured_materials = set()
 
 
 def atlas_texture(material, source, input_name, size, color_space, normal=False):
+    textured_materials.add(material)
     image = bpy.data.images[source].copy()
-    image.scale(size, size)
+    scale = size / max(image.size)
+    image.scale(*(max(1, round(dimension * scale)) for dimension in image.size))
     image.file_format = "JPEG"
     path = Path(atlas_directory.name) / (Path(source).stem + ".jpg")
     image.save(filepath=str(path))
@@ -96,7 +111,7 @@ if detail:
         "turn_lens": make_material("Turn signal lens", 0xCFD8D4, .13, .19, alpha=.24),
         "gloss_black": make_material("Gloss black trim", 0x151719, .16, .24, coat=.25),
         "grille_metal": make_material("Grille chrome", 0xD4CCBE, .91, .19),
-        "grille_slat": make_material("Grille slat chrome", 0xC3B9AA, .93, .19),
+        "grille_slat": make_material("Grille slat chrome", 0xC6BEB2, .78, .23),
         "brake_atlas": make_material("Front rotor", 0xFFFFFF, .89, .31),
         "caliper": make_material("Cast caliper", 0x8D8C83, .72, .41),
     })
@@ -109,11 +124,19 @@ if detail:
         atlas_texture(materials["lamp_atlas"], f"Headlight Insides_{image_name}.jpg", socket,
                       1024, color_space, normal=socket == "Normal")
     atlas_texture(materials["brake_atlas"], "BrakediscAlbedo.png.001", "Base Color", 512, "sRGB")
+    for key, (name, color_texture, normal_texture, size) in CABIN_MATERIALS.items():
+        material = make_material(name, 0xFFFFFF, .05, .59 if "seat" in key else .43)
+        materials[key] = material
+        atlas_texture(material, color_texture, "Base Color", size, "sRGB")
+        if normal_texture:
+            atlas_texture(material, normal_texture, "Normal", size, "Non-Color", normal=True)
 
 
 def material_key(obj, prior):
     name = prior.name.lower() if prior else ""
     if detail:
+        if name in CABIN_MATERIALS:
+            return name
         if prior == materials["grille_slat"]:
             return "grille_slat"
         if name == "headlight insides":
@@ -164,6 +187,10 @@ def budget(obj):
             return 11000
         if any(collection.name == "Headlights" for collection in obj.users_collection):
             return 13600
+        if obj.name in {"Driver Seat", "Passenger Seat", "Rear Seats", "Dashboard"}:
+            return 6700
+        if obj.name.strip() in CABIN_PARTS:
+            return 3800
     if obj.name.startswith("Tire "):
         return 1300
     if obj.name.startswith("Rim "):
@@ -206,7 +233,7 @@ def finish_grille_slats(grille):
     mesh.materials.append(materials["grille_slat"])
     normal_matrix = grille.matrix_world.to_3x3().inverted().transposed()
     for face in mesh.polygons:
-        if face.vertices[0] in slats and (normal_matrix @ face.normal).normalized().y < -.65:
+        if face.vertices[0] in slats and (normal_matrix @ face.normal).normalized().y < -.48:
             face.material_index = index
 
 
@@ -238,7 +265,7 @@ for source in source_objects:
         geometry.materials[idx] = materials[key]
     if not geometry.materials:
         geometry.materials.append(materials[material_key(source, None)])
-    if not {"lamp_atlas", "brake_atlas"}.intersection(keys):
+    if not any(materials[key] in textured_materials for key in keys):
         for uv in list(geometry.uv_layers):
             geometry.uv_layers.remove(uv)
     output = bpy.data.objects.new(source.name + " exported", geometry)

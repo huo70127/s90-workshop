@@ -21,7 +21,7 @@ npm run dev
 
 用「台灯开／关」可对照黄铜台灯照亮的桌面和车身反光。台灯的光锥按灯罩的朝向投射。车身使用根据灯罩位置和桌面光斑生成的环境反射，掀起时仍按实时曲面角度变化。
 
-画质对照使用独立的细节车模。它保留大灯内件的原始贴图、格栅条和更细的引擎盖及门板网格。以下命令从原始 Blender 文件重新导出该资产。
+画质对照使用独立的细节车模。它保留大灯内件、浅色座椅和仪表台的原始贴图，以及格栅条、方向盘、中控台和更细的车身网格。以下命令从原始 Blender 文件重新导出该资产。
 
 ```sh
 blender --background --disable-autoexec downloaded.blend --python tools/prepare-turn-model.py -- /tmp/s90-detail-raw.glb --detail
