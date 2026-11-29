@@ -8,4 +8,4 @@
 
 旧版试玩仍可通过页面上的「旧版试玩」进入。
 
-工作台木纹来自 Poly Haven 的 [Wood Table 001](https://polyhaven.com/a/wood_table_001)（CC0）。
+工作台贴图与环境光源来自 Poly Haven，按 CC0 使用。[Wood Table 001](https://polyhaven.com/a/wood_table_001) · [Studio Small 03](https://polyhaven.com/a/studio_small_03)
