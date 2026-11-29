@@ -63,43 +63,55 @@ h1 { font-size: clamp(1.7rem, 4vw, 3.2rem); line-height: 1.12; letter-spacing: .
 .workstation { display: grid; grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); gap: 16px; }
 .viewer, .panel { position: relative; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .viewer {
-  aspect-ratio: 3 / 2;
   align-self: start;
   border-color: #343d33;
   box-shadow: 0 10px 26px #4b392c26;
   background: #332e1f;
   isolation: isolate;
 }
-#scene, #photo-view, #structure-view { position: absolute; inset: 0; }
+#scene { position: relative; aspect-ratio: 3 / 2; }
+#photo-view, #structure-view { position: absolute; inset: 0; }
 canvas { display: block; width: 100%; height: 100%; }
-.viewer::after {
+#scene::after {
   content: '';
   position: absolute;
   inset: 0;
   pointer-events: none;
   background: linear-gradient(0deg, #1d1e17a6, transparent 22%, transparent 83%, #1d1e174a);
 }
-.view-bar, .legend {
-  position: absolute;
-  z-index: 1;
-  left: 15px;
-  right: 15px;
+.view-bar {
   display: flex;
+  min-height: 55px;
+  justify-content: space-between;
   align-items: center;
-  color: #fff6e9;
+  gap: 6px;
+  padding: 5px 11px;
+  background: #f7f1e7;
+  color: var(--accent);
   font-size: .78rem;
 }
-.view-bar { top: 11px; justify-content: space-between; }
 .view-actions { display: flex; gap: 6px; }
-.view-bar span, .view-bar button {
-  background: #252d28e8;
-  border: 1px solid #e8dec845;
-  border-radius: 7px;
+.view-bar button {
+  min-height: 44px;
   padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--paper);
 }
-.view-bar button { min-height: 44px; }
-.view-bar button:hover { background: #3e493c; }
-.legend { bottom: 12px; gap: 15px; flex-wrap: wrap; pointer-events: none; }
+.view-bar button:hover { background: #eee8db; }
+.legend {
+  position: absolute;
+  z-index: 1;
+  right: 12px;
+  bottom: 11px;
+  left: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 15px;
+  color: #fff6e9;
+  font-size: .78rem;
+  pointer-events: none;
+}
 .legend i { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; vertical-align: 1px; }
 .steel { background: #c5cdd0; }
 .amber { background: #efb352; }
@@ -160,8 +172,6 @@ footer { margin-top: 12px; }
   main { padding: 14px 10px; }
   .title { margin-bottom: 10px; }
   .workstation { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .view-bar, .legend { left: 10px; right: 10px; }
-  .view-bar { top: 7px; }
   .step-content { padding: 12px; }
   #controls { margin-top: 8px; }
 }
