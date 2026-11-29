@@ -1,8 +1,17 @@
 import { defineConfig } from 'vite'
 import { cp, copyFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 
 export default defineConfig({
   base: './',
+  build: {
+    rolldownOptions: {
+      input: {
+        workshop: fileURLToPath(new URL('./index.html', import.meta.url)),
+        viewer: fileURLToPath(new URL('./3d/index.html', import.meta.url))
+      }
+    }
+  },
   plugins: [{
     name: 'preserve-legacy-demo',
     async closeBundle() {

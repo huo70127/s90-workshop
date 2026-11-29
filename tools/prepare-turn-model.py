@@ -1,6 +1,8 @@
 """Export a compact rotation model from lazercar's CC BY 4.0 S90 Blender file.
 
 blender --background --disable-autoexec downloaded.blend --python tools/prepare-turn-model.py -- /tmp/s90-turn.glb
+
+Append --front-wheel after the output path to export only the wheel used by the viewer.
 """
 import sys
 from pathlib import Path
@@ -12,11 +14,15 @@ OTHER = {"Grille", "LowerGrille", "Underbody", "Exhaust System", "Emblem Front",
          "WindsheildWiper Left", "WindsheildWiper Right"}
 INTERIOR = {"Dashboard", "Driver Seat", "Passenger Seat", "Rear Seats", "Floor", "Shell", "RearShelf"}
 WHEEL_PREFIXES = ("Tire ", "Rim ", "Brake Disc ", "Caliper ")
+export_args = sys.argv[sys.argv.index("--") + 1:]
+front_wheel_only = "--front-wheel" in export_args
 
 def select(obj):
     names = {collection.name for collection in obj.users_collection}
     if obj.type != "MESH" or obj.hide_render or "null" in obj.name.lower():
         return False
+    if front_wheel_only:
+        return "Wheels" in names and obj.name in {"Tire FL", "Rim FL"}
     if names & EXTERIOR:
         return True
     if obj.name in OTHER or obj.name in INTERIOR:
@@ -133,8 +139,8 @@ for obj in export_objects:
 bpy.context.view_layer.objects.active = export_objects[0]
 bpy.ops.object.join()
 merged = bpy.context.object
-merged.name = "S90 studio model"
+merged.name = "S90 left front wheel" if front_wheel_only else "S90 studio model"
 merged.data.calc_loop_triangles()
 print("Turn mesh triangles:", len(merged.data.loop_triangles))
-bpy.ops.export_scene.gltf(filepath=str(Path(sys.argv[sys.argv.index("--") + 1])),
+bpy.ops.export_scene.gltf(filepath=str(Path(export_args[0])),
                          export_format="GLB", use_selection=True, export_animations=False)
