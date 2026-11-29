@@ -8,7 +8,8 @@ export default defineConfig({
     rolldownOptions: {
       input: {
         workshop: fileURLToPath(new URL('./index.html', import.meta.url)),
-        viewer: fileURLToPath(new URL('./3d/index.html', import.meta.url))
+        viewer: fileURLToPath(new URL('./3d/index.html', import.meta.url)),
+        detail: fileURLToPath(new URL('./3d/detail/index.html', import.meta.url))
       }
     }
   },

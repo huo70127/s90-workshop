@@ -90,7 +90,7 @@ function buildCradle() {
   return cradle
 }
 
-function buildVisibleBrake() {
+export function buildVisibleBrake() {
   const disc = new THREE.Group()
   const steel = new THREE.MeshStandardMaterial({ color: 0xb3ada0, metalness: .78, roughness: .36 })
   const recess = new THREE.MeshStandardMaterial({ color: 0x393533, metalness: .38, roughness: .63 })

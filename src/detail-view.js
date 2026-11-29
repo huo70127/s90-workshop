@@ -1,0 +1,266 @@
+import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { buildDeskLamp, buildWorkbench } from './scene.js'
+import { buildVisibleBrake } from './body-turn.js'
+import carUrl from './models/s90-turn.glb?url'
+import './car-viewer.css'
+import './detail-view.css'
+
+const stage = document.querySelector('#detail-stage')
+const status = document.querySelector('#detail-status')
+const quality = document.querySelector('#quality')
+const lift = document.querySelector('#lift')
+const readout = document.querySelector('#readout')
+const angleLabel = document.querySelector('#angle')
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+const maximumAngle = 10
+
+function studioReflections(renderer) {
+  const room = new THREE.Scene()
+  room.background = new THREE.Color(0x40392e)
+  const panels = [
+    { position: [-4, 3.9, 3.7], size: [4, .9], color: 0xffeee2, intensity: 5.4 },
+    { position: [0, 2.0, 5.6], size: [8, .62], color: 0xf1e9df, intensity: 3.5 },
+    { position: [1.9, 4.3, -2.6], size: [4.7, .9], color: 0xffcf96, intensity: 5.1 },
+    { position: [0, .77, 4.9], size: [8.2, .47], color: 0xece2cc, intensity: 1.7 }
+  ]
+  for (const { position, size, color, intensity } of panels) {
+    const material = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(intensity) })
+    const reflector = new THREE.Mesh(new THREE.PlaneGeometry(...size), material)
+    reflector.position.set(...position)
+    reflector.lookAt(0, .9, 0)
+    room.add(reflector)
+  }
+  const generator = new THREE.PMREMGenerator(renderer)
+  const map = generator.fromScene(room, .025)
+  generator.dispose()
+  for (const reflector of room.children) {
+    reflector.geometry.dispose()
+    reflector.material.dispose()
+  }
+  return map
+}
+
+function makeLift(scene, cradle) {
+  const enamel = new THREE.MeshStandardMaterial({ color: 0xc08428, metalness: .39, roughness: .38 })
+  const steel = new THREE.MeshStandardMaterial({ color: 0xaea79c, metalness: .85, roughness: .31 })
+  const housing = new THREE.MeshStandardMaterial({ color: 0x33302b, metalness: .59, roughness: .4 })
+  function rail(parent, width, height, length, material, x, y, z) {
+    const radius = Math.min(.018, height * .22, length * .22)
+    const mesh = new THREE.Mesh(new RoundedBoxGeometry(width, height, length, 2, radius), material)
+    mesh.position.set(x, y, z)
+    mesh.castShadow = mesh.receiveShadow = true
+    parent.add(mesh)
+    return mesh
+  }
+
+  for (const z of [-.61, .61]) {
+    rail(scene, 2.76, .10, .16, enamel, 0, .09, z)
+    for (const x of [-1.27, 1.27]) {
+      rail(scene, .26, .04, .25, housing, x, .02, z)
+      rail(scene, .31, .11, .15, enamel, x * .9, .19, z)
+    }
+    for (const direction of [-1, 1]) {
+      const brace = rail(scene, 2.04, .097, .095, enamel, 0, .25, z + direction * .05)
+      brace.rotation.z = direction * .117
+    }
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(.045, .045, .16, 24), steel)
+    pin.rotation.x = Math.PI / 2
+    pin.position.set(0, .25, z * 1.05)
+    scene.add(pin)
+    rail(cradle, 3.21, .105, .19, enamel, 0, -.0525, z + .61)
+    for (const x of [-1.52, 1.52]) {
+      rail(cradle, .18, .10, .195, housing, x, -.0525, z + .61)
+    }
+  }
+  rail(scene, .16, .10, 1.32, enamel, -.94, .09, 0)
+  rail(scene, .16, .10, 1.32, enamel, .94, .09, 0)
+  rail(cradle, .22, .085, 1.36, enamel, -.87, -.051, .61)
+  rail(cradle, .22, .085, 1.36, enamel, .87, -.051, .61)
+  for (const [radius, length, x, material] of [[.064, .68, -.23, housing], [.03, .69, .4, steel]]) {
+    const piston = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 24), material)
+    piston.rotation.z = Math.PI / 2
+    piston.position.set(x, .264 + x * .07, .45)
+    piston.castShadow = true
+    scene.add(piston)
+  }
+}
+
+function setCarFinish(car) {
+  car.traverse(part => {
+    if (!part.isMesh) return
+    const material = part.material
+    part.castShadow = !material.transparent
+    switch (material.name) {
+      case 'Workshop Midnight blue':
+        material.color.set(0x102b3a)
+        material.metalness = .58
+        material.roughness = .225
+        material.clearcoat = .65
+        material.clearcoatRoughness = .17
+        break
+      case 'Workshop Polished steel':
+        material.roughness = .29
+        break
+      case 'Workshop Smoke glass':
+        material.opacity = .29
+        material.roughness = .18
+        break
+    }
+  })
+}
+
+async function start() {
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true })
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.06
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFShadowMap
+  renderer.shadowMap.autoUpdate = false
+
+  const scene = new THREE.Scene()
+  const camera = new THREE.PerspectiveCamera(22, 1.5, .1, 28)
+  camera.position.set(-5.05, 2.06, 7.35)
+  camera.lookAt(-.04, .94, .03)
+  const reflector = studioReflections(renderer)
+  scene.environment = reflector.texture
+  scene.environmentIntensity = 1
+
+  scene.add(new THREE.HemisphereLight(0xffebd0, 0xbb9571, .67))
+  const key = new THREE.DirectionalLight(0xffebd3, 1.48)
+  key.position.set(-3.2, 6, 3.6)
+  key.castShadow = true
+  key.shadow.mapSize.set(1536, 1536)
+  key.shadow.normalBias = .022
+  key.shadow.bias = -.00015
+  Object.assign(key.shadow.camera, { left: -4.7, right: 4.7, top: 3.8, bottom: -3.8, far: 19 })
+  key.shadow.camera.updateProjectionMatrix()
+  scene.add(key)
+
+  const lamp = buildDeskLamp(scene, { reach: .67 })
+  lamp.position.set(4.26, 0, -1.08)
+  lamp.rotation.y = 2.9
+  lamp.scale.setScalar(.82)
+  const bench = buildWorkbench(scene, () => {
+    if (bench.map) bench.color.set(0xbec5cb)
+    requestDraw()
+  }, { width: 12, depth: 6.2, x: .44, z: -.64, yaw: -.60, grain: Math.PI / 2 })
+  bench.clearcoat = .2
+  bench.clearcoatRoughness = .36
+  bench.envMapIntensity = .57
+  bench.specularIntensity = .34
+  bench.normalScale.setScalar(.47)
+
+  const cradle = new THREE.Group()
+  cradle.position.set(0, .435, -.61)
+  scene.add(cradle)
+  makeLift(scene, cradle)
+  const canvas = renderer.domElement
+  const gl = renderer.getContext()
+  const maxSide = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)
+  canvas.setAttribute('role', 'img')
+  canvas.setAttribute('aria-label', '木桌上的实时 3D S90 车身与承托架')
+
+  let currentAngle = 0
+  let angleTarget = 0
+  let animation = null
+  let selectedRatio = 3
+  let scheduledFrame = null
+  let ready = false
+  let contextLost = false
+  let lastAngle = null
+  let lastSize = ''
+
+  function requestDraw() {
+    if (ready && !contextLost && scheduledFrame === null) scheduledFrame = requestAnimationFrame(draw)
+  }
+
+  function draw(now) {
+    scheduledFrame = null
+    if (contextLost) return
+    const width = stage.clientWidth
+    const height = stage.clientHeight
+    if (!width || !height) return
+
+    if (animation) {
+      const t = Math.min(1, (now - animation.start) / 700)
+      currentAngle = THREE.MathUtils.lerp(animation.angle, angleTarget, t * t * (3 - 2 * t))
+      if (t === 1) animation = null
+    }
+    if (currentAngle !== lastAngle) {
+      cradle.rotation.x = -THREE.MathUtils.degToRad(currentAngle)
+      renderer.shadowMap.needsUpdate = true
+      angleLabel.textContent = `${Math.round(currentAngle)}°`
+      lastAngle = currentAngle
+    }
+
+    const requested = animation ? 1.5 : selectedRatio
+    const ratio = Math.min(requested, Math.sqrt(4_300_000 / (width * height)), maxSide / Math.max(width, height))
+    const size = `${width}/${height}/${ratio}`
+    if (size !== lastSize) {
+      renderer.setDrawingBufferSize(width, height, ratio)
+      camera.aspect = width / height
+      camera.updateProjectionMatrix()
+      const pixels = (canvas.width * canvas.height / (Math.floor(width * 1.5) * Math.floor(height * 1.5))).toFixed(1)
+      readout.textContent = `${canvas.width} × ${canvas.height} · ${pixels.replace(/\.0$/, '')} 倍像素（比 1.5× 档）`
+      lastSize = size
+    }
+    renderer.render(scene, camera)
+    if (animation) requestDraw()
+  }
+
+  let vehicle
+  try {
+    vehicle = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(carUrl)
+  } catch (error) {
+    reflector.dispose()
+    renderer.dispose()
+    renderer.forceContextLoss()
+    throw error
+  }
+  const car = vehicle.scene
+  car.rotation.y = -Math.PI / 2
+  car.position.set(0, -.175, .61)
+  setCarFinish(car)
+  const brake = buildVisibleBrake()
+  brake.position.add(car.position)
+  brake.position.z += .045
+  cradle.add(car, brake)
+
+  quality.addEventListener('change', event => {
+    selectedRatio = Number(event.target.value)
+    requestDraw()
+  })
+  lift.addEventListener('click', () => {
+    angleTarget = angleTarget === 0 ? maximumAngle : 0
+    lift.setAttribute('aria-pressed', String(angleTarget > 0))
+    lift.textContent = angleTarget > 0 ? '放平车身' : '掀起车身'
+    if (reducedMotion.matches) {
+      animation = null
+      currentAngle = angleTarget
+    } else {
+      animation = { angle: currentAngle, start: performance.now() }
+    }
+    requestDraw()
+  })
+  canvas.addEventListener('webglcontextlost', event => {
+    event.preventDefault()
+    contextLost = true
+    status.textContent = '3D 渲染已暂停，请刷新页面。'
+    status.hidden = false
+    quality.disabled = lift.disabled = true
+  })
+  stage.prepend(canvas)
+  ready = true
+  status.hidden = true
+  quality.disabled = lift.disabled = false
+  new ResizeObserver(requestDraw).observe(stage)
+  requestDraw()
+}
+
+start().catch(error => {
+  console.error(error)
+  status.textContent = '3D 工位加载失败，请刷新页面或查看旧版原图。'
+})

@@ -354,14 +354,17 @@ function createContactShadows(scene, bays) {
   return cartShadow
 }
 
-function buildWorkbench(scene, refresh) {
+export function buildWorkbench(scene, refresh, {
+  width = 11.7, depth = 15.8, x = 0, z = -axleSpacing / 2, yaw = 0, grain = 0
+} = {}) {
   const worktop = new T.MeshPhysicalMaterial({
     color: 0x88745c, roughness: 1, envMapIntensity: .25, specularIntensity: .21,
     normalScale: new T.Vector2(.66, .66)
   })
-  const bench = shape(scene, new RoundedBoxGeometry(11.7, .46, 15.8, 3, .105),
-    worktop, 0, -.23, -axleSpacing / 2)
+  const bench = shape(scene, new RoundedBoxGeometry(width, .46, depth, 3, .105),
+    worktop, x, -.23, z)
   bench.castShadow = false
+  bench.rotation.y = yaw
   const maps = {
     map: worktopUrl,
     normalMap: worktopNormalUrl,
@@ -371,6 +374,8 @@ function buildWorkbench(scene, refresh) {
   for (const [property, url] of Object.entries(maps)) {
     loader.load(url, texture => {
       texture.anisotropy = 8
+      texture.center.set(.5, .5)
+      texture.rotation = grain
       if (property === 'map') {
         texture.colorSpace = T.SRGBColorSpace
         worktop.color.setHex(0xfff9eb)
@@ -390,7 +395,7 @@ function buildWorkbench(scene, refresh) {
   return worktop
 }
 
-function buildDeskLamp(scene) {
+export function buildDeskLamp(scene, { reach = 0 } = {}) {
   const lamp = group(scene)
   lamp.position.set(-3.42, 0, .21)
   cylinder(lamp, .418, .063, dark, 0, .0315, 0, 48)
@@ -398,7 +403,7 @@ function buildDeskLamp(scene) {
   ring(lamp, .397, .33, .012, brass, 0, .147, 0)
   cylinder(lamp, .092, .56, brass, 0, .415, 0)
   const hinge = [-.28, 1.98, -.11]
-  const hingeTop = [.26, 2.97, -.17]
+  const hingeTop = [.26 + reach, 2.97, -.17]
   for (const x of [-.036, .036]) {
     beam(lamp, [x, .63, 0], [hinge[0] + x, hinge[1], hinge[2]], .039, .055, brass)
     beam(lamp, [hinge[0] + x, hinge[1], hinge[2]], [hingeTop[0] + x, hingeTop[1], hingeTop[2]], .039, .054, brass)

@@ -1,0 +1,24 @@
+.title h1 { font-size: clamp(1.65rem, 5vw, 2.4rem); }
+.comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; align-items: start; }
+.viewer { background: #20231d; }
+.viewer h2 { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; padding: 10px 13px; font-size: .94rem; font-weight: 600; }
+.angle { color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
+.detail-stage { position: relative; aspect-ratio: 3 / 2; background: radial-gradient(ellipse at 72% 48%, #51472f, #282c24 56%, #22251e); }
+.detail-stage canvas, .reference img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; }
+.detail-stage canvas { position: absolute; inset: 0; height: 100%; }
+#detail-status { position: absolute; z-index: 1; inset: 0; display: grid; place-items: center; margin: 0; padding: 12px; text-align: center; color: var(--muted); font-size: .9rem; }
+.detail-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: end; padding: 10px 13px 13px; }
+.detail-controls fieldset { display: flex; gap: 5px; min-width: 0; margin: 0; border: 0; padding: 0; }
+.detail-controls legend { padding: 0 0 5px; color: var(--muted); font-size: .75rem; }
+.detail-controls label { position: relative; display: grid; cursor: pointer; }
+.detail-controls input { position: absolute; width: 100%; height: 100%; margin: 0; inset: 0; opacity: 0; cursor: pointer; }
+.detail-controls label span { display: grid; place-items: center; min-width: 43px; min-height: 44px; padding-inline: 6px; border: 1px solid var(--line); border-radius: 7px; font-size: .84rem; }
+.detail-controls input:checked + span { background: #e5c08a; border-color: #e5c08a; color: #26231b; }
+.detail-controls input:focus-visible + span { outline: 2px solid #edbf80; outline-offset: 2px; }
+.detail-controls fieldset:disabled, .detail-controls fieldset:disabled input { opacity: .55; cursor: default; }
+.detail-controls output, .reference p { color: var(--muted); font-size: .76rem; line-height: 1.5; }
+.detail-controls output { grid-column: 1 / -1; min-height: 1.5em; font-variant-numeric: tabular-nums; }
+.reference p { margin: 0; padding: 10px 13px; }
+@media (max-width: 670px) {
+  .comparison { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+}
