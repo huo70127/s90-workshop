@@ -1,6 +1,7 @@
 import './style.css'
 import { createPhotoScene } from './photo-scene.js'
 import { assemblies } from './assembly.js'
+import { playSound } from './sound.js'
 
 const byId = id => document.getElementById(id)
 const steps = byId('steps')
@@ -12,12 +13,10 @@ const freshState = (station = 0) => ({
   station, phase: 0, height: .95, pitch: -6, x: .24, push: 0,
   loaded: false, seated: false, released: false, bolts: [0, 0, 0, 0], links: [0, 0]
 })
-let state = { ...freshState(), sound: false, motion: !prefersReduced.matches }
+let state = { ...freshState(), motion: !prefersReduced.matches }
 let side = false
 let useStructure = false
 let animation = null
-let audio
-let soundOutput
 let photo
 let structure
 
@@ -39,38 +38,10 @@ const viewLabel = () => connecting() && !side
   ? '连杆近景'
   : useStructure
     ? (side ? '反侧低视角' : assembly().view)
-    : '旧版车底工位'
+    : state.station === 0 && state.phase === 0 && !state.loaded ? '原版车身' : '原版车底'
 const withinSetup = () => Math.abs(Math.round(state.height * 100) - 178) <= 12 && Math.abs(state.pitch) <= 2
 const withinAlignment = () => state.push >= .97 && Math.abs(state.x) <= .06
 const inProgress = () => animation !== null
-
-function playSound(kind) {
-  if (!state.sound) return
-  const Audio = window.AudioContext || window.webkitAudioContext
-  if (!Audio) return
-  if (!audio) {
-    audio = new Audio()
-    soundOutput = audio.createGain()
-    soundOutput.connect(audio.destination)
-  }
-  soundOutput.gain.value = 1
-  if (audio.state === 'suspended') void audio.resume().catch(() => {})
-  const start = audio.currentTime
-  const hits = kind === 'tighten' ? [0, .095, .19, .30] : [0]
-  for (const [i, delay] of hits.entries()) {
-    const oscillator = audio.createOscillator()
-    const volume = audio.createGain()
-    oscillator.type = 'triangle'
-    const time = start + delay
-    oscillator.frequency.setValueAtTime(kind === 'check' ? 490 : 178 + i * 43, time)
-    oscillator.frequency.exponentialRampToValueAtTime(kind === 'check' ? 630 : 65, time + .08)
-    volume.gain.setValueAtTime(.085, time)
-    volume.gain.exponentialRampToValueAtTime(.001, time + .105)
-    oscillator.connect(volume).connect(soundOutput)
-    oscillator.start(time)
-    oscillator.stop(time + .11)
-  }
-}
 
 function refreshStatus() {
   const phase = state.phase
@@ -82,7 +53,9 @@ function refreshStatus() {
 
   if (phase === 0) {
     label = '放上承托架'
-    message = busy ? '总成正在下放至托垫。' : '总成悬在承托架上方。'
+    message = busy
+      ? '总成正在下放至托垫。'
+      : state.station === 0 && !useStructure ? '点击进入车底工位。' : '总成悬在承托架上方。'
     allowed = true
   } else if (phase === 1) {
     label = '确认推入高度'
@@ -267,6 +240,7 @@ action.addEventListener('click', () => {
   switch (state.phase) {
     case 0:
       state.loaded = true
+      byId('view-label').textContent = viewLabel()
       playSound('place')
       transition(480, advance)
       break
@@ -294,29 +268,23 @@ function advance() {
   render()
 }
 
-function syncToggles() {
-  byId('sound').setAttribute('aria-pressed', String(state.sound))
-  byId('sound').textContent = state.sound ? '声音开' : '声音关'
+function syncMotion() {
   byId('motion').setAttribute('aria-pressed', String(state.motion))
   byId('motion').textContent = state.motion ? '动效开' : '动效关'
 }
-byId('sound').addEventListener('click', () => {
-  state.sound = !state.sound
-  syncToggles()
-  if (state.sound) playSound('place')
-  else if (soundOutput) soundOutput.gain.value = 0
-})
 byId('motion').addEventListener('click', () => {
   state.motion = !state.motion
-  syncToggles()
+  syncMotion()
 })
 function syncView() {
   byId('photo-view').hidden = useStructure
   byId('structure-view').hidden = !useStructure
   byId('orbit').hidden = !useStructure
+  byId('scene-legend').hidden = !useStructure
   byId('view').setAttribute('aria-pressed', String(useStructure))
   byId('view').textContent = useStructure ? '返回原图' : '3D 结构'
   byId('view-label').textContent = viewLabel()
+  refreshStatus()
 }
 
 byId('view').addEventListener('click', async () => {
@@ -371,5 +339,5 @@ function frame(now) {
 
 render()
 syncView()
-syncToggles()
+syncMotion()
 requestAnimationFrame(frame)
