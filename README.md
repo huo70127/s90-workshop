@@ -2,7 +2,7 @@
 
 [在线试玩](https://huo70127.github.io/s90-workshop/)
 
-沃尔沃 S90 B5 48V 轻混前副车架上车原型。界面标注「模拟工序」，结构、间隙和紧固顺序为教学示意。
+沃尔沃 S90 B5 48V 轻混前后副车架装配原型。界面标注「模拟工序」，结构、间隙、紧固顺序和连杆连接均为教学示意。
 
 本分支存放由 GitHub Pages 从仓库根目录发布的静态文件。Three.js 源码和本地构建说明见 [feat/procedural-assembly-v1](https://github.com/huo70127/s90-workshop/tree/feat/procedural-assembly-v1)。
 
