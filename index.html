@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#11171c">
+  <title>前副车架上车 · S90 工艺工坊</title>
+  <link rel="icon" href="data:,">
+  <script type="module" crossorigin src="./assets/index-BKtW_JV4.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-ClkKhQNr.css">
+</head>
+<body>
+  <header class="topbar">
+    <a href="./" class="brand"><b>S90</b><span>工艺工坊</span></a>
+    <div class="utilities">
+      <a href="./legacy.html">旧版试玩</a>
+      <button id="sound" aria-pressed="false">声音关</button>
+      <button id="motion" aria-pressed="true">动效开</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="title">
+      <div><p class="model">VOLVO S90 B5 · 48V 轻混</p><h1>前副车架上车</h1></div>
+      <span class="simulation">模拟工序</span>
+    </div>
+
+    <div class="workstation">
+      <section class="viewer" aria-label="三维装配工位">
+        <div id="scene"></div>
+        <div class="view-bar"><span id="view-label">车头侧视</span><button id="view" type="button">切换侧视</button></div>
+        <div class="legend"><span><i class="steel"></i>副车架</span><span><i class="amber"></i>承托架</span><span><i class="mint"></i>定位销与孔</span></div>
+        <output id="scene-error" hidden>三维工位需要浏览器启用 WebGL。</output>
+      </section>
+
+      <section class="panel" aria-labelledby="step-title">
+        <ol id="steps" aria-label="装配进度"></ol>
+        <div class="step-content">
+          <h2 id="step-title"></h2>
+          <p id="guide"></p>
+          <div id="controls"></div>
+          <p id="feedback" role="status"></p>
+          <button id="action" class="primary" type="button"></button>
+        </div>
+      </section>
+    </div>
+    <footer>结构、间隙和紧固顺序为教学示意。请勿用作实车维修依据。</footer>
+  </main>
+</body>
+</html>
