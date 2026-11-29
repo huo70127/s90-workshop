@@ -1,0 +1,291 @@
+import './style.css'
+import { createScene } from './scene.js'
+
+const byId = id => document.getElementById(id)
+const steps = byId('steps')
+const controls = byId('controls')
+const action = byId('action')
+const feedback = byId('feedback')
+const prefersReduced = matchMedia('(prefers-reduced-motion: reduce)')
+const freshState = () => ({
+  phase: 0, height: .95, pitch: -6, x: .24, push: 0,
+  loaded: false, seated: false, released: false, bolts: [0, 0, 0, 0]
+})
+let state = { ...freshState(), sound: false, motion: !prefersReduced.matches }
+let side = false
+let animation = null
+let audio
+let soundOutput
+let scene
+try {
+  scene = createScene(byId('scene'))
+} catch (error) {
+  byId('scene-error').hidden = false
+  console.error(error)
+}
+
+const phases = [
+  ['承托', '把总成落到承托架上。观察托垫与副车架接触。'],
+  ['调姿', '升高托台并调平。先留出推入车底的间隙。'],
+  ['对位', '推入车底并横移承托架，让两个绿色定位销对准车身导向孔。'],
+  ['落座', '沿安装方向垂直上升。定位销进入导向孔，四处安装面靠近。'],
+  ['预紧', '按提示逐颗带入螺栓。四颗都带入后再做最终紧固。'],
+  ['紧固', '按高亮顺序逐颗紧固。观察螺栓旋入以及安装面间隙收拢。'],
+  ['检查', '降下并撤开承托架，检查总成是否保持贴合。']
+]
+const names = ['车左前', '车右后', '车右前', '车左后']
+const withinSetup = () => Math.abs(Math.round(state.height * 100) - 178) <= 12 && Math.abs(state.pitch) <= 2
+const withinAlignment = () => state.push >= .97 && Math.abs(state.x) <= .06
+const inProgress = () => animation !== null
+
+function playSound(kind) {
+  if (!state.sound) return
+  const Audio = window.AudioContext || window.webkitAudioContext
+  if (!Audio) return
+  if (!audio) {
+    audio = new Audio()
+    soundOutput = audio.createGain()
+    soundOutput.connect(audio.destination)
+  }
+  soundOutput.gain.value = 1
+  if (audio.state === 'suspended') void audio.resume().catch(() => {})
+  const start = audio.currentTime
+  const hits = kind === 'tighten' ? [0, .095, .19, .30] : [0]
+  for (const [i, delay] of hits.entries()) {
+    const oscillator = audio.createOscillator()
+    const volume = audio.createGain()
+    oscillator.type = 'triangle'
+    const time = start + delay
+    oscillator.frequency.setValueAtTime(kind === 'check' ? 490 : 178 + i * 43, time)
+    oscillator.frequency.exponentialRampToValueAtTime(kind === 'check' ? 630 : 65, time + .08)
+    volume.gain.setValueAtTime(.085, time)
+    volume.gain.exponentialRampToValueAtTime(.001, time + .105)
+    oscillator.connect(volume).connect(soundOutput)
+    oscillator.start(time)
+    oscillator.stop(time + .11)
+  }
+}
+
+function refreshStatus() {
+  const phase = state.phase
+  const busy = inProgress()
+  let label
+  let message
+  let allowed = false
+
+  if (phase === 0) {
+    label = '放上承托架'
+    message = busy ? '总成正在下放至托垫。' : '总成悬在承托架上方。'
+    allowed = true
+  } else if (phase === 1) {
+    label = '确认推入高度'
+    allowed = withinSetup()
+    message = allowed ? '高度与倾角均在可推入范围内。' : '将升降和倾角调进各自的目标区间。'
+  } else if (phase === 2) {
+    label = '确认对位'
+    allowed = withinAlignment()
+    message = allowed ? '定位销已进入导向孔的对位容差。' : '推至定位端，并修正横向偏移。'
+  } else if (phase === 3) {
+    label = '升入安装位'
+    message = busy ? '定位销进入导向孔，安装面正在靠近。' : '已在容差内完成导向校正，可以垂直升入。'
+    allowed = true
+  } else if (phase <= 5) {
+    const count = state.bolts.filter(value => value >= (phase === 4 ? 1 : 2)).length
+    const operation = phase === 4 ? '预紧' : '最终紧固'
+    message = busy ? `${names[count]} · ${operation}中` : `已${operation} ${count} / 4 · 下一颗 ${names[count]}`
+  } else {
+    label = '撤架并检查'
+    message = busy ? '托台下降，承托架退出。' : '四颗螺栓已完成最终紧固。'
+    allowed = true
+  }
+
+  if (state.released && !busy) {
+    label = '重新装配'
+    message = '装配完成 · 承托架已撤出，总成保持落座。'
+  }
+  action.hidden = phase === 4 || phase === 5
+  action.textContent = label ?? ''
+  action.disabled = !allowed || busy
+  feedback.classList.toggle('ready', allowed && !busy)
+  if (feedback.textContent !== message) feedback.textContent = message
+  controls.querySelectorAll('button[data-bolt]').forEach((button, index) => {
+    const target = phase === 4 ? 1 : 2
+    const complete = state.bolts[index] >= target
+    const next = state.bolts.findIndex(value => value < target)
+    button.disabled = busy || index !== next
+    button.classList.toggle('completed', complete)
+    button.textContent = `${names[index]} · ${complete ? '完成 ✓' : index === next ? (busy ? '旋入中' : '旋入') : '待操作'}`
+  })
+}
+
+function dial(key, label, min, max, increment, format, target) {
+  const wrapper = document.createElement('div')
+  wrapper.innerHTML = `
+    <label class="control-label" for="${key}"><span>${label}</span><output></output></label>
+    <div class="range-row">
+      <button type="button" aria-label="减小${label}">−</button>
+      <input id="${key}" type="range" min="${min}" max="${max}" step="${increment}" aria-describedby="${key}-target">
+      <button type="button" aria-label="增加${label}">+</button>
+    </div>
+    <small class="target" id="${key}-target">${target}</small>`
+  const input = wrapper.querySelector('input')
+  const output = wrapper.querySelector('output')
+  const [less, more] = wrapper.querySelectorAll('button')
+  input.value = state[key]
+  function sync() {
+    state[key] = Number(input.value)
+    const value = format(state[key])
+    input.setAttribute('aria-valuetext', value)
+    output.value = value
+    less.disabled = state[key] <= min
+    more.disabled = state[key] >= max
+    refreshStatus()
+  }
+  input.addEventListener('input', sync)
+  less.addEventListener('click', () => { input.stepDown(); sync() })
+  more.addEventListener('click', () => { input.stepUp(); sync() })
+  controls.append(wrapper)
+  sync()
+}
+
+function render() {
+  controls.replaceChildren()
+  steps.replaceChildren()
+  phases.forEach(([label], index) => {
+    const item = document.createElement('li')
+    item.textContent = label
+    if (index === state.phase && !state.released) item.setAttribute('aria-current', 'step')
+    if (index < state.phase || state.released) item.className = 'done'
+    steps.append(item)
+  })
+  byId('step-title').textContent = state.released ? '完成检查' : phases[state.phase][0]
+  byId('guide').textContent = state.released ? '确认定位、贴合和紧固状态。' : phases[state.phase][1]
+
+  if (state.phase === 1) {
+    dial('height', '托台升降', .75, 2.05, .01, value => `${Math.round(value * 100)} 格`, '目标 166–190 格（模拟刻度）')
+    dial('pitch', '前后倾角', -12, 12, 1, value => `${value}°`, '目标 −2° 至 +2°')
+  } else if (state.phase === 2) {
+    dial('push', '推入行程', 0, 1, .01, value => `${Math.round(value * 100)}%`, '目标 97%–100%')
+    dial('x', '横向偏移', -.45, .45, .01, value => `${Math.round(value * 100)} 格`, '目标 −6 至 +6 格（模拟刻度）')
+  } else if (state.phase === 4 || state.phase === 5) {
+    const grid = document.createElement('div')
+    grid.className = 'fasteners'
+    names.forEach((name, i) => {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.dataset.bolt = String(i)
+      button.setAttribute('aria-label', name)
+      button.addEventListener('click', () => fasten(i))
+      grid.append(button)
+    })
+    controls.append(grid)
+  } else if (state.released) {
+    controls.innerHTML = '<ul class="checklist"><li>定位销已入孔</li><li>四处安装面已贴合</li><li>四颗螺栓均已完成最终紧固</li></ul>'
+  }
+
+  refreshStatus()
+}
+
+function animate(duration, update, finish) {
+  animation = { start: performance.now(), duration, update, finish }
+  refreshStatus()
+}
+
+function transition(duration, finish) {
+  animate(duration, () => {}, finish)
+}
+
+function fasten(index) {
+  if (inProgress() || (state.phase !== 4 && state.phase !== 5)) return
+  const target = state.phase === 4 ? 1 : 2
+  if (index !== state.bolts.findIndex(value => value < target)) return
+  const start = state.bolts[index]
+  playSound(target === 2 ? 'tighten' : 'place')
+  animate(target === 2 ? 720 : 540, progress => {
+    state.bolts[index] = start + progress
+  }, () => {
+    state.bolts[index] = target
+    if (state.bolts.every(value => value === target)) {
+      state.phase++
+      render()
+    } else {
+      refreshStatus()
+    }
+  })
+}
+
+action.addEventListener('click', () => {
+  if (inProgress()) return
+  switch (state.phase) {
+    case 0:
+      state.loaded = true
+      playSound('place')
+      transition(480, advance)
+      break
+    case 1:
+      if (withinSetup()) advance()
+      break
+    case 2:
+      if (withinAlignment()) advance()
+      break
+    case 3:
+      state.seated = true
+      playSound('place')
+      transition(650, advance)
+      break
+    case 6:
+      if (state.released) {
+        state = { ...state, ...freshState() }
+        render()
+      } else {
+        state.released = true
+        playSound('check')
+        transition(770, render)
+      }
+      break
+  }
+})
+function advance() {
+  state.phase++
+  render()
+}
+
+function syncToggles() {
+  byId('sound').setAttribute('aria-pressed', String(state.sound))
+  byId('sound').textContent = state.sound ? '声音开' : '声音关'
+  byId('motion').setAttribute('aria-pressed', String(state.motion))
+  byId('motion').textContent = state.motion ? '动效开' : '动效关'
+}
+byId('sound').addEventListener('click', () => {
+  state.sound = !state.sound
+  syncToggles()
+  if (state.sound) playSound('place')
+  else if (soundOutput) soundOutput.gain.value = 0
+})
+byId('motion').addEventListener('click', () => {
+  state.motion = !state.motion
+  syncToggles()
+})
+byId('view').addEventListener('click', () => {
+  side = !side
+  scene?.setSide(side)
+  byId('view-label').textContent = side ? '反侧低视角' : '车头侧视'
+})
+
+function frame(now) {
+  if (animation) {
+    const { start, duration, update, finish } = animation
+    const t = state.motion ? Math.min(1, Math.max(0, (now - start) / duration)) : 1
+    update(t)
+    if (t === 1) {
+      animation = null
+      finish()
+    }
+  }
+  scene?.draw(state, now)
+  requestAnimationFrame(frame)
+}
+
+render()
+syncToggles()
+requestAnimationFrame(frame)

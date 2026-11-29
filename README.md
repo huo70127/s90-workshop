@@ -1,7 +1,28 @@
-# S90 桌面模型工坊
+# S90 工艺工坊
 
-沃尔沃 S90 B5 智雅豪华版左前轮装配 Demo。拖动或点按装轮，再按高亮顺序交叉紧固五颗螺栓。
+沃尔沃 S90 B5 48V 轻混前副车架上车原型。工位使用 Three.js 生成三维模型并实时驱动承托架、车身和螺栓。此版本在 `feat/procedural-assembly-v1` 开发。
 
-试玩：https://huo70127.github.io/s90-workshop/
+## 本地试玩
 
-GitHub Pages 发布源使用 `main` 分支的根目录。页面与素材为静态文件，使用相对路径。
+使用 Node.js 22.12+（或 20.19+）。
+
+```sh
+git clone --branch feat/procedural-assembly-v1 https://github.com/huo70127/s90-workshop.git
+cd s90-workshop
+npm ci
+npm run dev
+```
+
+打开 http://localhost:5173/。也可运行 `npm run build` 和 `npm run preview`，检查构建后的静态网站。三维工位需要支持 WebGL 2 的浏览器。旧版可从页头进入。
+
+## 操作
+
+放上承托架后，拖动滑块或点按两侧的加减按钮。将升降与倾角调入目标区间，再推入车底并校正横向偏移。入位后，按高亮提示逐颗完成预紧与最终紧固，然后降下托台并撤架检查。可切换侧视角，也可独立关闭声音和动效。
+
+## 模拟范围
+
+本原型用示意结构演示承托、姿态调整、导向定位、贴合、预紧和最终紧固。模型几何、装配方向、屏幕上的容差与刻度、螺栓数量和顺序、旋入行程及检查项目均为游戏设计，不代表沃尔沃维修资料。界面没有实车扭矩值或专用工具参数。
+
+## 发布
+
+原试玩 https://huo70127.github.io/s90-workshop/ 由 GitHub Pages 从 `main` 根目录发布。开发分支的构建输出为 `dist/`，使用相对资源路径，可托管在独立静态目录。Vite 在构建时也会复制旧试玩所需的静态文件。
