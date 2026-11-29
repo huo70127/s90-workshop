@@ -16,6 +16,7 @@ async function optimize(input, output) {
       let ratio = .47
       if (name === 'Workshop Midnight blue') ratio = .57
       if (/Lamp internals|Daylight guide|Grille.*chrome|Front rotor|Cast caliper|upholstery|Dashboard|Steering wheel/.test(name)) ratio = .84
+      if (/Lower grille slats|Lower bumper chrome/.test(name)) ratio = 1
       if (!material.getBaseColorTexture() && !material.getNormalTexture() && !material.getMetallicRoughnessTexture()) {
         primitive.setAttribute('TEXCOORD_0', null)
       }

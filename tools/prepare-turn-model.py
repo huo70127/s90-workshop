@@ -24,6 +24,7 @@ export_args = sys.argv[sys.argv.index("--") + 1:]
 front_wheel_only = "--front-wheel" in export_args
 detail = "--detail" in export_args
 CLOSE_UP_PANELS = {"Hood", "Fender Front", "Door Front", "Door Rear", "Bumper Front"}
+PANEL_RETURNS = {"Bumper Front", "Door Front", "Door Rear", "Fender Front"}
 CLOSE_UP_PARTS = {"Emblem Grille", "Foglight Glass", "Foglight Reflector", "Foglight Shell", "Wheelhub FL",
                   "Studio diagonal grille"}
 CABIN_PARTS = {"CenterConsole", "SteeringWheel", "SteeringWheel Emblem", "SteeringColumn",
@@ -118,6 +119,11 @@ if detail:
         "gloss_black": make_material("Gloss black trim", 0x151719, .16, .24, coat=.25),
         "grille_metal": make_material("Grille chrome", 0xD4CCBE, .91, .19),
         "grille_slat": make_material("Grille slat chrome", 0xDED1BB, .79, .17),
+        "panel_return": make_material("Panel return", 0x101c24, .22, .52),
+        "lower_bumper": make_material("Lower bumper return", 0x102a39, .34, .36, coat=.12),
+        "lower_intake": make_material("Lower intake", 0x171b1d, .12, .61),
+        "lower_slats": make_material("Lower grille slats", 0x4b5357, .28, .40),
+        "lower_lip": make_material("Lower bumper chrome", 0xc9cac7, .86, .23),
         "brake_atlas": make_material("Front rotor", 0xFFFFFF, .89, .31),
         "caliper": make_material("Cast caliper", 0x8D8C83, .72, .41),
     })
@@ -141,6 +147,11 @@ if detail:
 def material_key(obj, prior):
     name = prior.name.lower() if prior else ""
     if detail:
+        for key in ("panel_return", "lower_slats", "lower_lip"):
+            if prior == materials[key]:
+                return key
+        if obj.name == "LowerGrille":
+            return "lower_intake"
         if name in CABIN_MATERIALS:
             return name
         if prior == materials["grille_slat"]:
@@ -193,6 +204,8 @@ def budget(obj):
             return 38500
         if obj.name == "Studio diagonal grille":
             return 14000
+        if obj.name == "LowerGrille":
+            return 3800
         if obj.name in {"Brake Disc FL", "Caliper FL"}:
             return 11000
         if any(collection.name == "Headlights" for collection in obj.users_collection):
@@ -310,12 +323,75 @@ def build_diagonal_grille(grille):
         emblem.matrix_world = location
 
 
+def mark_lower_slats(grille):
+    mesh = grille.data
+    slat_index = len(mesh.materials)
+    mesh.materials.append(materials["lower_slats"])
+    neighbors = [[] for _ in mesh.vertices]
+    for edge in mesh.edges:
+        left, right = edge.vertices
+        neighbors[left].append(right)
+        neighbors[right].append(left)
+    pending = set(range(len(mesh.vertices)))
+    slats = set()
+    while pending:
+        component = []
+        stack = [next(iter(pending))]
+        while stack:
+            index = stack.pop()
+            if index not in pending:
+                continue
+            pending.remove(index)
+            component.append(index)
+            stack.extend(neighbors[index])
+        points = [mesh.vertices[index].co for index in component]
+        heights = [point.z for point in points]
+        if (max(heights) - min(heights) < .012
+                and min(abs(point.x) for point in points) < .002
+                and max(abs(point.x) for point in points) > .29):
+            slats.update(component)
+    for polygon in mesh.polygons:
+        if polygon.vertices[0] in slats:
+            polygon.material_index = slat_index
+
+
+def build_lower_lip(bumper, depsgraph):
+    # Fit one thin trim strip to the existing lower lip, with no change to its silhouette.
+    surface = BVHTree.FromObject(bumper, depsgraph)
+    vertices, faces = [], []
+    for step in range(61):
+        x = .76 * (step / 30 - 1)
+        taper = min(1, (31 - abs(step - 30)) / 4)
+        height = .297 + .004 * (abs(x) / .76) ** 3
+        for offset, relief in ((-.006, .0016), (0, .004), (.006, .0018)):
+            z = height + offset * taper
+            hit, _, _, _ = surface.ray_cast(Vector((x, -3, z)), Vector((0, 1, 0)))
+            if hit is None:
+                raise ValueError("Lower bumper trim exceeded its seating surface")
+            vertices.append((x, hit.y - relief, z))
+        if step:
+            start = (step - 1) * 3
+            for a in (start, start + 1):
+                faces.append((a, a + 3, a + 4, a + 1))
+    mesh = bpy.data.meshes.new("Lower bumper trim")
+    mesh.from_pydata(vertices, [], faces)
+    mesh.materials.append(materials["lower_lip"])
+    for face in mesh.polygons:
+        face.use_smooth = True
+    trim = bpy.data.objects.new("Lower bumper trim", mesh)
+    bpy.context.collection.objects.link(trim)
+    return trim
+
+
 if detail:
     build_diagonal_grille(bpy.data.objects["Grille"])
+    mark_lower_slats(bpy.data.objects["LowerGrille"])
 
 source_objects = [obj for obj in bpy.data.objects if select(obj)]
 for source in source_objects:
     paint_shell = any(collection.name == "BodyPanels" for collection in source.users_collection)
+    if detail and source.name in PANEL_RETURNS:
+        source.data.materials.append(materials["panel_return"])
     for mod in source.modifiers:
         if mod.type == "SUBSURF":
             if detail and (source.name in CLOSE_UP_PANELS or source.name in {"Grille", "Glass Headlight"}):
@@ -324,8 +400,15 @@ for source in source_objects:
                 mod.levels = min(mod.levels, 2 if paint_shell else 1)
         if mod.type == "NODES":
             mod.show_viewport = False
+        if detail and source.name in PANEL_RETURNS and mod.type == "SOLIDIFY":
+            # Keep a dark folded edge. The double-sided exterior needs no duplicate backing.
+            mod.use_rim_only = True
+            mod.material_offset_rim = len(source.data.materials) - 1
 
 depsgraph = bpy.context.evaluated_depsgraph_get()
+if detail:
+    source_objects.append(build_lower_lip(bpy.data.objects["Bumper Front"], depsgraph))
+    depsgraph = bpy.context.evaluated_depsgraph_get()
 export_objects = []
 for source in source_objects:
     evaluated = source.evaluated_get(depsgraph)
@@ -338,6 +421,18 @@ for source in source_objects:
         geometry.materials[idx] = materials[key]
     if not geometry.materials:
         geometry.materials.append(materials[material_key(source, None)])
+    if detail and source.name in PANEL_RETURNS:
+        # Separate the narrow folded edges from the painted surface normals.
+        for polygon in geometry.polygons:
+            if geometry.materials[polygon.material_index] == materials["panel_return"]:
+                polygon.use_smooth = False
+        if source.name == "Bumper Front":
+            lower = len(geometry.materials)
+            geometry.materials.append(materials["lower_bumper"])
+            for polygon in geometry.polygons:
+                if (geometry.materials[polygon.material_index] == materials["paint"]
+                        and polygon.center.y < -2.05 and polygon.center.z < .55 and abs(polygon.normal.z) > .48):
+                    polygon.material_index = lower
     if not any(materials[key] in textured_materials for key in keys):
         for uv in list(geometry.uv_layers):
             geometry.uv_layers.remove(uv)

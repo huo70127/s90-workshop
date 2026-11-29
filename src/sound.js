@@ -1,8 +1,9 @@
 import placeUrl from './sounds/place.mp3?no-inline'
 import tightenUrl from './sounds/tighten.mp3?no-inline'
+import finalTightenUrl from './sounds/final-tighten.mp3?no-inline'
 import checkUrl from './sounds/check.mp3?no-inline'
 
-const files = { place: placeUrl, tighten: tightenUrl, check: checkUrl }
+const files = { place: placeUrl, tighten: tightenUrl, finalTighten: finalTightenUrl, check: checkUrl }
 const clips = new Map()
 let usingMediaSession = false
 

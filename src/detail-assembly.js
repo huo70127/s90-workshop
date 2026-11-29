@@ -177,7 +177,7 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
     if (failed || clip || index < 0 || index !== currentBolt()) return
     const before = state.bolts[index]
     const end = boltTarget()
-    audio(end === 2 ? 'tighten' : 'place')
+    audio(end === 2 ? 'finalTighten' : 'place')
     animate(end === 2 ? 690 : 560, t => { state.bolts[index] = mix(before, end, t) }, () => {
       if (state.bolts.every(value => value >= end)) setPhase(state.phase + 1)
       else updateControls()
