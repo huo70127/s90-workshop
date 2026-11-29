@@ -1,3 +1,11 @@
+import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import studioUrl from './textures/studio-small-03.hdr?url'
+import modelUrl from './models/s90-turn.glb?url'
+
 // Silhouettes in the original 1536 × 1024 workbench photographs.
 const sideOutline = [
   [42, 693], [46, 626], [47, 536], [58, 507], [107, 474], [187, 445], [311, 424], [458, 411],
@@ -35,15 +43,6 @@ function silhouette(context, points) {
   context.closePath()
 }
 
-function buildFace(image, outline) {
-  const face = surface()
-  const context = face.getContext('2d')
-  silhouette(context, outline)
-  context.clip()
-  context.drawImage(image, 0, 0, width, height)
-  return face
-}
-
 function buildBackdrop(image, outline, tabletop) {
   const patch = surface()
   const repair = patch.getContext('2d')
@@ -54,7 +53,10 @@ function buildBackdrop(image, outline, tabletop) {
   wall.addColorStop(1, '#48402b')
   repair.fillStyle = wall
   repair.fillRect(0, 0, width, tabletop + 1)
+  repair.save()
+  repair.filter = 'brightness(.71)'
   repair.drawImage(image, 290, 935, 850, 74, 0, tabletop, width, height - tabletop)
+  repair.restore()
 
   const matte = surface()
   const stencil = matte.getContext('2d')
@@ -74,42 +76,160 @@ function buildBackdrop(image, outline, tabletop) {
   return plate
 }
 
-export function prepareBodyTurn(host, side, bottom) {
-  const sideFace = buildFace(side, sideOutline)
-  const bottomFace = buildFace(bottom, bottomOutline)
-  const plates = [
-    buildBackdrop(side, sideOutline, 700),
-    buildBackdrop(bottom, bottomOutline, 699)
-  ]
+function buildCradle() {
+  const cradle = new THREE.Group()
+  const padding = new THREE.MeshStandardMaterial({ color: 0x34302b, roughness: .89 })
+  const gold = new THREE.MeshStandardMaterial({ color: 0xa46b20, metalness: .57, roughness: .42 })
+  for (const side of [-1, 1]) {
+    const rail = new THREE.Mesh(new RoundedBoxGeometry(3.08, .073, .142, 2, .018), gold)
+    rail.position.set(.004, .117, .71 * side)
+    const pad = new THREE.Mesh(new RoundedBoxGeometry(2.97, .064, .161, 2, .022), padding)
+    pad.position.set(.004, .180, .71 * side)
+    cradle.add(rail, pad)
+  }
+  return cradle
+}
+
+function buildVisibleBrake() {
+  const disc = new THREE.Group()
+  const steel = new THREE.MeshStandardMaterial({ color: 0xb3ada0, metalness: .78, roughness: .36 })
+  const recess = new THREE.MeshStandardMaterial({ color: 0x393533, metalness: .38, roughness: .63 })
+  const plate = new THREE.Mesh(new THREE.CylinderGeometry(.233, .233, .019, 48), steel)
+  plate.rotation.x = Math.PI / 2
+  disc.add(plate)
+  const center = new THREE.Mesh(new THREE.CylinderGeometry(.045, .045, .021, 20), recess)
+  center.position.z = .005
+  center.rotation.x = Math.PI / 2
+  disc.add(center)
+  const hole = new THREE.CylinderGeometry(.014, .014, .006, 12)
+  for (let i = 0; i < 5; i++) {
+    const angle = i * Math.PI * .4
+    const boltHole = new THREE.Mesh(hole, recess)
+    boltHole.rotation.x = Math.PI / 2
+    boltHole.position.set(Math.cos(angle) * .081, Math.sin(angle) * .081, .013)
+    disc.add(boltHole)
+  }
+  disc.position.set(-1.613, .379, .815)
+  return disc
+}
+
+export async function prepareBodyTurn(host, side, bottom) {
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' })
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.7))
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.14
+  renderer.domElement.className = 'turn-model'
+
+  let vehicle
+  let environment
+  try {
+    [vehicle, environment] = await Promise.all([
+      new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(modelUrl),
+      new HDRLoader().loadAsync(studioUrl).catch(() => null)
+    ])
+  } catch (error) {
+    renderer.dispose()
+    renderer.forceContextLoss()
+    throw error
+  }
+
+  const scene = new THREE.Scene()
+  const pivot = new THREE.Group()
+  const car = vehicle.scene
+  car.rotation.y = -Math.PI / 2
+  car.position.set(0, -.19, .36)
+  const carriage = buildCradle()
+  carriage.add(buildVisibleBrake())
+  carriage.position.copy(car.position)
+  pivot.add(car, carriage)
+  scene.add(pivot)
+  scene.add(new THREE.HemisphereLight(0xffefd7, 0x817968, .93))
+  const key = new THREE.DirectionalLight(0xffdfb6, 2.33)
+  key.position.set(-3, 5, 4)
+  scene.add(key)
+  const fill = new THREE.DirectionalLight(0xdfebf1, 1.05)
+  fill.position.set(1, 2, -4)
+  scene.add(fill)
+  if (environment) {
+    environment.mapping = THREE.EquirectangularReflectionMapping
+    scene.environment = environment
+    scene.environmentIntensity = .64
+    scene.environmentRotation.y = .68
+  }
+
+  const camera = new THREE.OrthographicCamera(-2.73, 2.73, 1.82, -1.82, .1, 25)
+  camera.position.set(-3.65, 2.59, 7.7)
+
+  const startPlate = buildBackdrop(side, sideOutline, 700)
+  const endPlate = buildBackdrop(bottom, bottomOutline, 699)
+  const exit = bottom.cloneNode()
+  exit.removeAttribute('id')
+  exit.removeAttribute('hidden')
+  exit.alt = ''
+  exit.className = 'turn-exit'
+  const entry = side.cloneNode()
+  entry.removeAttribute('id')
+  entry.removeAttribute('hidden')
+  entry.alt = ''
+  entry.className = 'turn-entry'
   const layer = document.createElement('div')
   layer.className = 'body-turn'
   layer.setAttribute('aria-hidden', 'true')
   layer.hidden = true
-  sideFace.className = 'turn-side'
-  bottomFace.className = 'turn-bottom'
-  layer.append(...plates, sideFace, bottomFace)
+  layer.append(startPlate, endPlate, renderer.domElement, entry, exit)
   host.append(layer)
+  let drawnWidth = 0
+  let drawnHeight = 0
 
   return {
     draw(progress) {
+      if (renderer.getContext().isContextLost()) {
+        layer.hidden = true
+        return
+      }
+      const w = host.clientWidth
+      const h = host.clientHeight
+      if (w !== drawnWidth || h !== drawnHeight) {
+        renderer.setSize(w, h, false)
+        const halfHeight = 2.73 * h / w
+        camera.top = halfHeight
+        camera.bottom = -halfHeight
+        camera.updateProjectionMatrix()
+        drawnWidth = w
+        drawnHeight = h
+      }
       layer.hidden = false
-      layer.style.perspective = `${host.clientWidth * 1.72}px`
-      const turn = smooth(progress)
-      const angle = 86 * turn
-      const sideOpacity = 1 - smooth((turn - .34) / .27)
-      const bottomOpacity = smooth((turn - .28) / .28)
-      sideFace.style.transform = `rotate3d(1, -.085, 0, ${angle}deg)`
-      bottomFace.style.transform = `rotate3d(1, -.085, 0, ${angle - 86}deg)`
-      sideFace.style.opacity = sideOpacity
-      bottomFace.style.opacity = bottomOpacity
+      const roll = smooth((progress - .07) / .80)
+      const settle = smooth((progress - .76) / .15)
+      pivot.position.set(0, .19 + .065 * Math.sin(roll * Math.PI) - .089 * settle, -.36)
+      pivot.rotation.x = -roll * 1.16
+      camera.lookAt(0, .78 + .21 * roll, 0)
+      renderer.render(scene, camera)
 
-      const edge = smooth((turn - .17) / .75) * 110 - 5
+      const edge = smooth((progress - .14) / .66) * 110 - 5
       const reveal = `linear-gradient(105deg, #000 ${edge - 2}%, transparent ${edge + 2}%)`
-      plates[1].style.maskImage = reveal
-      plates[1].style.webkitMaskImage = reveal
+      endPlate.style.maskImage = reveal
+      endPlate.style.webkitMaskImage = reveal
+      entry.style.opacity = 1 - smooth(progress / .18)
+      exit.style.opacity = smooth((progress - .82) / .18)
     },
     hide() {
       layer.hidden = true
+    },
+    dispose() {
+      const geometries = new Set()
+      const materials = new Set()
+      pivot.traverse(part => {
+        if (!part.isMesh) return
+        geometries.add(part.geometry)
+        for (const material of [part.material].flat()) materials.add(material)
+      })
+      for (const geometry of geometries) geometry.dispose()
+      for (const material of materials) material.dispose()
+      environment?.dispose()
+      renderer.dispose()
+      renderer.forceContextLoss()
+      layer.remove()
     }
   }
 }

@@ -1,5 +1,3 @@
-import { prepareBodyTurn } from './body-turn.js'
-
 const width = 1536
 const height = 1024
 const assets = './model-assets/assembly/'
@@ -32,8 +30,8 @@ function image(name, ready) {
   return element
 }
 
-function path(context, points) {
-  context.beginPath()
+function path(context, points, append = false) {
+  if (!append) context.beginPath()
   points.forEach(([x, y], index) => index ? context.lineTo(x, y) : context.moveTo(x, y))
   context.closePath()
 }
@@ -144,14 +142,29 @@ function drawPhotoPart(context, part, station, x, y, angle, seat) {
   context.restore()
 }
 
-function drawLip(context, photo, station, seat) {
-  if (seat < .54) return
+function drawSeatedPart(context, part, station, x, y, angle, seat) {
+  const covered = clamp((seat - .54) / .27)
+  if (!covered) {
+    drawPhotoPart(context, part, station, x, y, angle, seat)
+    return
+  }
+
   context.save()
-  context.globalAlpha = clamp((seat - .54) / .27)
-  path(context, station.lip)
-  context.clip()
-  context.drawImage(photo, 0, 0, width, height)
+  context.beginPath()
+  context.rect(0, 0, width, height)
+  path(context, station.lip, true)
+  context.clip('evenodd')
+  drawPhotoPart(context, part, station, x, y, angle, seat)
   context.restore()
+
+  if (covered < 1) {
+    context.save()
+    path(context, station.lip)
+    context.clip()
+    context.globalAlpha *= 1 - covered
+    drawPhotoPart(context, part, station, x, y, angle, seat)
+    context.restore()
+  }
 }
 
 function drawTargets(context, station, partX, partY, close) {
@@ -199,6 +212,7 @@ function drawLink(context, {pivot, eye}, value, active) {
 
 export function createPhotoScene(host, onError) {
   const original = host.querySelector('#exterior-photo')
+  const photo = host.querySelector('#underbody-photo')
   const canvas = document.createElement('canvas')
   canvas.setAttribute('aria-hidden', 'true')
   canvas.hidden = true
@@ -209,7 +223,7 @@ export function createPhotoScene(host, onError) {
   let dirty = true
   let failed = false
   const wake = () => { dirty = true }
-  const photo = image('underside', wake)
+  photo.addEventListener('load', wake)
   let bodyTurn
   let lift
   const shell = image('shell', () => {
@@ -268,6 +282,7 @@ export function createPhotoScene(host, onError) {
 
     if (state.station === 0 && state.phase === 0 && !state.loaded) {
       canvas.hidden = true
+      photo.hidden = true
       original.hidden = false
       if (state.flip > 0 && bodyTurn) {
         bodyTurn.draw(state.flip)
@@ -278,12 +293,15 @@ export function createPhotoScene(host, onError) {
     }
     if (!photo.complete || !photo.naturalWidth) return
 
-    bodyTurn?.hide()
+    bodyTurn?.dispose()
+    bodyTurn = undefined
     original.hidden = true
+    photo.hidden = false
     canvas.hidden = false
-    const pixelRatio = Math.min(window.devicePixelRatio, 1.75)
-    const w = Math.round(host.clientWidth * pixelRatio)
-    const h = Math.round(host.clientHeight * pixelRatio)
+    const rect = host.getBoundingClientRect()
+    const pixelRatio = Math.min(window.devicePixelRatio, width / rect.width, height / rect.height)
+    const w = Math.round(rect.width * pixelRatio)
+    const h = Math.round(rect.height * pixelRatio)
     if (w !== canvas.width || h !== canvas.height) {
       canvas.width = w
       canvas.height = h
@@ -295,14 +313,17 @@ export function createPhotoScene(host, onError) {
     const cropY = isConnecting ? 164 : 0
     const sx = w * zoom / width
     const sy = h * zoom / height
+    photo.style.transform = isConnecting
+      ? `translate(${-cropX * zoom / width * 100}%, ${-cropY * zoom / height * 100}%) scale(${zoom})`
+      : 'none'
+    context.setTransform(1, 0, 0, 1, 0, 0)
+    context.clearRect(0, 0, w, h)
     context.setTransform(sx, 0, 0, sy, -cropX * sx, -cropY * sy)
-    context.drawImage(photo, 0, 0, width, height)
 
     const station = stations[stationIndex]
     const installedFront = stations[0]
     if (stationIndex === 1) {
-      drawPhotoPart(context, parts[0], installedFront, installedFront.x, installedFront.y, -.09, 1)
-      drawLip(context, photo, installedFront, 1)
+      drawSeatedPart(context, parts[0], installedFront, installedFront.x, installedFront.y, -.09, 1)
     }
     const { push, offset, tilt, load, seat, released } = pose
     const tightening = state.bolts.reduce((sum, value) => sum + Math.max(0, value - 1), 0) / 4
@@ -324,8 +345,7 @@ export function createPhotoScene(host, onError) {
       drawCart(context, lift, cartX + station.entry * retreat, withdrawnGround, loweredDeck, tilt)
       context.restore()
     }
-    drawPhotoPart(context, parts[stationIndex], station, partX, partY, tilt - .09, seat)
-    drawLip(context, photo, station, seat)
+    drawSeatedPart(context, parts[stationIndex], station, partX, partY, tilt - .09, seat)
 
     if ((state.phase === 2 || state.phase === 3) && seat < .98) {
       drawTargets(context, station, partX, partY, push >= .97 && Math.abs(offset) <= .06)
@@ -350,8 +370,11 @@ export function createPhotoScene(host, onError) {
     }
   }
   async function prepareTurn() {
-    await Promise.all([original.decode(), photo.decode()])
-    bodyTurn ??= prepareBodyTurn(host, original, photo)
+    if (bodyTurn) return
+    const [{ prepareBodyTurn }] = await Promise.all([
+      import('./body-turn.js'), original.decode(), photo.decode()
+    ])
+    bodyTurn = await prepareBodyTurn(host, original, photo)
   }
 
   return { draw, prepareTurn }

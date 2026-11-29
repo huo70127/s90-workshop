@@ -1,6 +1,6 @@
 # S90 工艺工坊
 
-沃尔沃 S90 B5 48V 轻混前后副车架装配原型。首屏展示最早试玩版的桌面原图。入场时使用原图车身和车底切片的 3D 翻转，装配时使用旧版车底、桌面、台灯和副车架素材，分层动画表现托架、总成、螺栓和连杆的装配动作。可在装配过程中切换至同步的 Three.js 结构视图。此版本在 `feat/procedural-assembly-v1` 开发。
+沃尔沃 S90 B5 48V 轻混前后副车架装配原型。首屏展示最早试玩版的桌面原图。入场时加载精简过的 S90 三维网格，带承托架沿纵轴翻转。翻转结束后直接显示旧版车底原图，透明层绘制活动副车架和定位细节，分层动画表现托架、总成、螺栓和连杆的装配动作。可在装配过程中切换至同步的 Three.js 结构视图。此版本在 `feat/procedural-assembly-v1` 开发。
 
 ## 本地试玩
 
@@ -28,3 +28,5 @@ npm run dev
 原试玩 https://huo70127.github.io/s90-workshop/ 由 GitHub Pages 从 `main` 根目录发布。开发分支的构建输出为 `dist/`，使用相对资源路径，可托管在独立静态目录。Vite 在构建时也会复制旧试玩所需的静态文件。
 
 工作台贴图与环境光源来自 Poly Haven，按 CC0 使用。[Wood Table 001](https://polyhaven.com/a/wood_table_001) · [Studio Small 03](https://polyhaven.com/a/studio_small_03)
+
+翻转模型改编自 lazercar 的 [Volvo S90 Recharge (Free)](https://sketchfab.com/3d-models/volvo-s90-recharge-free-9462b07c10244fd4a28d86846dc9e3a9)，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 使用。保留短镜头所需的模型零件，调整材质与轮组，并简化和压缩了网格。

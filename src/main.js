@@ -55,7 +55,7 @@ function refreshStatus() {
   if (phase === 0) {
     label = '放上承托架'
     message = turningBody
-      ? '车身正在沿支点翻转。'
+      ? (animation ? '车身正在沿支点翻转。' : '正在加载车身模型。')
       : busy
         ? '总成正在下放至托垫。'
         : state.station === 0 && !useStructure ? '点击翻转车身，进入车底工位。' : '总成悬在承托架上方。'
