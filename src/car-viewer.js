@@ -139,6 +139,9 @@ async function startViewer() {
   let underbodyDistance = 0
   let transition = null
   let scheduledFrame = null
+  let settleTimer = null
+  let viewWidth = 0
+  let viewHeight = 0
   let contextLost = false
 
   function pose(distance, phi, theta) {
@@ -146,8 +149,20 @@ async function startViewer() {
     orbit.update()
   }
 
+  function setDrawingResolution() {
+    const moving = transition !== null || settleTimer !== null
+    const maximumRatio = moving ? 1.5 : 3
+    const pixelBudget = moving ? 1_800_000 : 2_400_000
+    const ratio = Math.min(devicePixelRatio, maximumRatio, Math.sqrt(pixelBudget / (viewWidth * viewHeight)))
+    const width = Math.floor(viewWidth * ratio)
+    const height = Math.floor(viewHeight * ratio)
+    if (canvas.width !== width || canvas.height !== height) {
+      renderer.setDrawingBufferSize(viewWidth, viewHeight, ratio)
+    }
+  }
+
   function draw(now) {
-    if (contextLost) {
+    if (contextLost || !viewWidth) {
       scheduledFrame = null
       return
     }
@@ -165,6 +180,7 @@ async function startViewer() {
     const shadowOpacity = THREE.MathUtils.smoothstep(camera.position.y - bounds.min.y, .05, 1.3)
     shadow.visible = shadowOpacity > 0
     shadow.material.opacity = shadowOpacity
+    setDrawingResolution()
     renderer.render(scene, camera)
     scheduledFrame = null
     if (transition) requestDraw()
@@ -174,18 +190,32 @@ async function startViewer() {
     if (scheduledFrame === null) scheduledFrame = requestAnimationFrame(draw)
   }
 
+  function settleView() {
+    clearTimeout(settleTimer)
+    settleTimer = null
+    requestDraw()
+  }
+
+  function cameraChanged() {
+    if (!transition) {
+      clearTimeout(settleTimer)
+      settleTimer = setTimeout(settleView, 160)
+    }
+    requestDraw()
+  }
+
   function resize() {
     const width = studio.clientWidth
     const height = studio.clientHeight
-    if (!width || !height) return
+    if (!width || !height || (width === viewWidth && height === viewHeight)) return
+    viewWidth = width
+    viewHeight = height
     const lastDistance = fitDistance
     camera.aspect = width / height
     const fieldTangent = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
     fitDistance = size.x / fieldTangent * Math.max(.35, .57 / camera.aspect)
     underbodyDistance = Math.max(fitDistance * .89, size.x * .49 / fieldTangent)
     orbit.maxDistance = fitDistance * 1.6
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5, Math.sqrt(1_800_000 / (width * height))))
-    renderer.setSize(width, height, false)
     camera.updateProjectionMatrix()
     transition = null
     if (lastDistance) {
@@ -204,7 +234,7 @@ async function startViewer() {
     if (reducedMotion.matches) {
       transition = null
       pose(radius, phi, theta)
-      requestDraw()
+      settleView()
       return
     }
     transition = { from, to: { radius, phi, theta: from.theta + turn }, start: performance.now() }
@@ -229,7 +259,6 @@ async function startViewer() {
     event.preventDefault()
   })
   orbit.addEventListener('start', () => { transition = null })
-  orbit.addEventListener('change', requestDraw)
   underbody.addEventListener('click', () => goTo(underbodyDistance, 2.57, orbit.getAzimuthalAngle()))
   reset.addEventListener('click', () => goTo(fitDistance, initial.phi, initial.theta))
 
@@ -237,6 +266,8 @@ async function startViewer() {
     event.preventDefault()
     contextLost = true
     transition = null
+    clearTimeout(settleTimer)
+    settleTimer = null
     canvas.hidden = true
     showError('3D 渲染已暂停。请点重试。')
   })
@@ -248,7 +279,9 @@ async function startViewer() {
   })
 
   resize()
+  orbit.addEventListener('change', cameraChanged)
   new ResizeObserver(resize).observe(studio)
+  window.addEventListener('resize', requestDraw)
   setReady(true)
 }
 
