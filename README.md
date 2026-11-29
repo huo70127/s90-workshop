@@ -1,6 +1,6 @@
 # S90 工艺工坊
 
-沃尔沃 S90 B5 48V 轻混前后副车架装配原型。工位使用 Three.js 生成三维模型并实时驱动承托架、副车架、螺栓和后悬架连杆。此版本在 `feat/procedural-assembly-v1` 开发。
+沃尔沃 S90 B5 48V 轻混前后副车架装配原型。默认工位复用旧版的车底、桌面、台灯和副车架素材，分层动画表现托架、总成、螺栓和连杆的装配动作。可在装配过程中切换至同步的 Three.js 结构视图。此版本在 `feat/procedural-assembly-v1` 开发。
 
 ## 本地试玩
 
@@ -13,7 +13,7 @@ npm ci
 npm run dev
 ```
 
-打开 http://localhost:5173/。也可运行 `npm run build` 和 `npm run preview`，检查构建后的静态网站。三维工位需要支持 WebGL 2 的浏览器。旧版可从页头进入。
+打开 http://localhost:5173/。也可运行 `npm run build` 和 `npm run preview`，检查构建后的静态网站。3D 结构视图需要支持 WebGL 2 的浏览器。旧版可从页头进入。
 
 ## 操作
 

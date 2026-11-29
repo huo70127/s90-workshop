@@ -1,5 +1,5 @@
 import './style.css'
-import { createScene } from './scene.js'
+import { createPhotoScene } from './photo-scene.js'
 import { assemblies } from './assembly.js'
 
 const byId = id => document.getElementById(id)
@@ -14,21 +14,32 @@ const freshState = (station = 0) => ({
 })
 let state = { ...freshState(), sound: false, motion: !prefersReduced.matches }
 let side = false
+let useStructure = false
 let animation = null
 let audio
 let soundOutput
-let scene
-try {
-  scene = createScene(byId('scene'))
-} catch (error) {
+let photo
+let structure
+
+const showPhotoError = () => {
+  byId('scene-error').textContent = '旧版工位素材加载失败，请刷新重试。'
   byId('scene-error').hidden = false
+}
+try {
+  photo = createPhotoScene(byId('photo-view'), showPhotoError)
+} catch (error) {
+  showPhotoError()
   console.error(error)
 }
 
 const assembly = () => assemblies[state.station]
 const connecting = () => state.station === 1 && state.phase === 6
 const linkNames = ['车左连杆', '车右连杆']
-const viewLabel = () => side ? '反侧低视角' : connecting() ? '连杆近景' : assembly().view
+const viewLabel = () => connecting() && !side
+  ? '连杆近景'
+  : useStructure
+    ? (side ? '反侧低视角' : assembly().view)
+    : '旧版车底工位'
 const withinSetup = () => Math.abs(Math.round(state.height * 100) - 178) <= 12 && Math.abs(state.pitch) <= 2
 const withinAlignment = () => state.push >= .97 && Math.abs(state.x) <= .06
 const inProgress = () => animation !== null
@@ -242,7 +253,7 @@ function inspect() {
   if (state.released) {
     state = { ...state, ...freshState(1 - state.station) }
     side = false
-    scene?.setSide(false)
+    structure?.setSide(false)
     render()
   } else {
     state.released = true
@@ -278,7 +289,7 @@ function advance() {
   state.phase++
   if (connecting()) {
     side = false
-    scene?.setSide(false)
+    structure?.setSide(false)
   }
   render()
 }
@@ -299,9 +310,47 @@ byId('motion').addEventListener('click', () => {
   state.motion = !state.motion
   syncToggles()
 })
-byId('view').addEventListener('click', () => {
+function syncView() {
+  byId('photo-view').hidden = useStructure
+  byId('structure-view').hidden = !useStructure
+  byId('orbit').hidden = !useStructure
+  byId('view').setAttribute('aria-pressed', String(useStructure))
+  byId('view').textContent = useStructure ? '返回原图' : '3D 结构'
+  byId('view-label').textContent = viewLabel()
+}
+
+byId('view').addEventListener('click', async () => {
+  if (useStructure) {
+    useStructure = false
+    side = false
+    structure.setSide(false)
+    syncView()
+    return
+  }
+  if (!structure) {
+    byId('view').disabled = true
+    byId('view').textContent = '载入 3D'
+    try {
+      const { createScene } = await import('./scene.js')
+      structure = createScene(byId('structure-view'))
+      byId('scene-error').hidden = true
+    } catch (error) {
+      byId('scene-error').textContent = '3D 结构视图需要 WebGL 2。当前可继续使用旧版画面装配。'
+      byId('scene-error').hidden = false
+      console.error(error)
+      syncView()
+      return
+    } finally {
+      byId('view').disabled = false
+    }
+  }
+  useStructure = true
+  syncView()
+})
+
+byId('orbit').addEventListener('click', () => {
   side = !side
-  scene?.setSide(side)
+  structure?.setSide(side)
   byId('view-label').textContent = viewLabel()
 })
 
@@ -315,10 +364,12 @@ function frame(now) {
       finish()
     }
   }
-  scene?.draw(state, now)
+  if (useStructure) structure?.draw(state, now)
+  else photo?.draw(state, now)
   requestAnimationFrame(frame)
 }
 
 render()
+syncView()
 syncToggles()
 requestAnimationFrame(frame)

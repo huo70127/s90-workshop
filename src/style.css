@@ -63,13 +63,14 @@ h1 { font-size: clamp(1.7rem, 4vw, 3.2rem); line-height: 1.12; letter-spacing: .
 .workstation { display: grid; grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); gap: 16px; }
 .viewer, .panel { position: relative; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .viewer {
-  min-height: 500px;
+  aspect-ratio: 3 / 2;
+  align-self: start;
   border-color: #343d33;
   box-shadow: 0 10px 26px #4b392c26;
-  background: radial-gradient(ellipse at 30% 30%, #61513b 0%, #474639 44%, #2a332b 100%);
+  background: #332e1f;
   isolation: isolate;
 }
-#scene { position: absolute; inset: 0; }
+#scene, #photo-view, #structure-view { position: absolute; inset: 0; }
 canvas { display: block; width: 100%; height: 100%; }
 .viewer::after {
   content: '';
@@ -89,6 +90,7 @@ canvas { display: block; width: 100%; height: 100%; }
   font-size: .78rem;
 }
 .view-bar { top: 11px; justify-content: space-between; }
+.view-actions { display: flex; gap: 6px; }
 .view-bar span, .view-bar button {
   background: #252d28e8;
   border: 1px solid #e8dec845;
@@ -102,7 +104,18 @@ canvas { display: block; width: 100%; height: 100%; }
 .steel { background: #c5cdd0; }
 .amber { background: #efb352; }
 .mint { background: #92e0ac; }
-#scene-error { position: absolute; z-index: 1; inset: 45% 12px auto; text-align: center; color: #fff6e9; }
+#scene-error {
+  position: absolute;
+  z-index: 1;
+  inset: 45% 12px auto;
+  padding: 12px;
+  margin: auto;
+  max-width: 320px;
+  border-radius: 7px;
+  color: #fff6e9;
+  background: #252d28ed;
+  text-align: center;
+}
 .panel { background: var(--paper); min-width: 0; box-shadow: 0 5px 18px #4b392c12; }
 #steps { list-style: none; display: flex; margin: 0; padding: 0; border-bottom: 1px solid var(--line); background: #eee7db; }
 #steps li { flex: 1; text-align: center; padding: 14px 1px; font-size: .75rem; white-space: nowrap; color: var(--muted); }
@@ -147,7 +160,6 @@ footer { margin-top: 12px; }
   main { padding: 14px 10px; }
   .title { margin-bottom: 10px; }
   .workstation { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .viewer { min-height: clamp(248px, 41svh, 365px); }
   .view-bar, .legend { left: 10px; right: 10px; }
   .view-bar { top: 7px; }
   .step-content { padding: 12px; }
