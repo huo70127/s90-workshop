@@ -1,22 +1,29 @@
 import * as T from 'three'
 
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import worktopUrl from './textures/worktop.webp'
+import worktopNormalUrl from './textures/worktop-normal.webp'
+import worktopRoughnessUrl from './textures/worktop-roughness.webp'
+import brassRoughnessUrl from './textures/brass-roughness.webp'
+import powderRoughnessUrl from './textures/powder-roughness.webp'
+import studioUrl from './textures/studio-small-03.hdr?url'
 
 const metal = (color, metalness, roughness) => new T.MeshStandardMaterial({ color, metalness, roughness })
 const blue = new T.MeshPhysicalMaterial({
-  color: 0x123048, metalness: .58, roughness: .22, clearcoat: .86, clearcoatRoughness: .13
+  color: 0x132d42, metalness: .58, roughness: .26, clearcoat: .63, clearcoatRoughness: .21
 })
 const dark = metal(0x272e32, .58, .46)
 const steel = metal(0xb2b7b9, .78, .28)
 const edge = metal(0x4e606b, .64, .4)
-const rubber = metal(0x1c2021, .02, .86)
-const amber = new T.MeshPhysicalMaterial({
-  color: 0xc58429, metalness: .46, roughness: .38, clearcoat: .22
-})
+const rubber = metal(0x191c1c, 0, .96)
+const amber = metal(0xb26c20, .05, .65)
+const powderEdge = metal(0x8c6943, .68, .40)
 const silver = metal(0xe4ded2, .9, .18)
-const brass = metal(0xc58945, .83, .23)
+const brass = new T.MeshPhysicalMaterial({
+  color: 0xad6e3c, metalness: 1, roughness: .50, anisotropy: .42
+})
+const bronze = metal(0x7f502d, .95, .37)
 const gold = metal(0xe6a63f, .72, .31)
 const redLens = metal(0x991e19, .35, .22)
 const mint = new T.MeshStandardMaterial({ color: 0x78d8a7, emissive: 0x318653, emissiveIntensity: .5 })
@@ -246,13 +253,43 @@ function buildAxle(parent, rear) {
   return { axle, bolts, links, marker }
 }
 
+function buildScissorArm(member) {
+  const plate = new T.Shape()
+  plate.moveTo(-.066, -.43)
+  plate.lineTo(-.042, -.50)
+  plate.lineTo(.042, -.50)
+  plate.lineTo(.066, -.43)
+  plate.lineTo(.066, .43)
+  plate.lineTo(.042, .50)
+  plate.lineTo(-.042, .50)
+  plate.lineTo(-.066, .43)
+  plate.closePath()
+  for (const y of [-.226, .226]) {
+    const slot = new T.Path()
+    slot.absellipse(0, y, .022, .126, 0, Math.PI * 2, true)
+    plate.holes.push(slot)
+  }
+  const geometry = new T.ExtrudeGeometry(plate, {
+    depth: .039, bevelThickness: .005, bevelSize: .005, bevelSegments: 2, curveSegments: 10
+  })
+  shape(member, geometry, amber, -.02, 0, 0).rotation.y = Math.PI / 2
+  box(member, .046, .86, .012, powderEdge, 0, 0, .060)
+  for (const y of [-.444, 0, .444]) {
+    cylinder(member, .055, .069, dark, 0, y, 0, 18).rotation.z = Math.PI / 2
+    cylinder(member, .038, .081, steel, 0, y, 0, 6).rotation.z = Math.PI / 2
+  }
+}
+
 function buildCart(scene) {
   const cart = group(scene)
   const wheels = []
   for (const x of [-.82, .82]) {
     box(cart, .19, .16, 1.9, amber, x, .26, 0)
+    box(cart, .133, .034, 1.71, dark, x, .345, 0)
+    for (const z of [-.94, .94]) box(cart, .195, .159, .030, dark, x, .26, z)
     for (const z of [-.77, .77]) {
-      box(cart, .14, .13, .17, dark, x, .183, z)
+      box(cart, .14, .12, .177, edge, x, .192, z)
+      cylinder(cart, .063, .044, steel, x, .213, z, 16)
       cylinder(cart, .13, .09, rubber, x, .13, z).rotation.z = Math.PI / 2
       const wheel = group(cart)
       wheel.position.set(x, .13, z)
@@ -267,17 +304,24 @@ function buildCart(scene) {
   box(deck, 1.97, .11, .31, amber, 0, -.3, .59)
   for (const x of [-.84, .84]) {
     box(deck, .22, .10, 1.37, amber, x, -.34, 0)
-    for (const z of [-.60, .60]) box(deck, .29, .15, .26, rubber, x, -.19, z)
+    for (const z of [-.60, .60]) {
+      box(deck, .33, .030, .286, steel, x, -.257, z)
+      box(deck, .29, .13, .26, rubber, x, -.192, z)
+      for (const ridge of [-.08, 0, .08]) box(deck, .25, .012, .022, rubber, x, -.122, z + ridge)
+    }
   }
   const scissors = [-.61, .61].flatMap(x =>
     [-1, 1].map(direction => {
       const member = group(cart)
-      box(member, .096, 1, .115, amber, 0, 0, 0)
-      box(member, .100, .80, .044, dark, 0, 0, 0)
-      cylinder(member, .062, .122, steel, 0, 0, 0, 12).rotation.z = Math.PI / 2
+      buildScissorArm(member)
       return { x: x + direction * .066, direction, member }
     }))
-  return { cart, deck, scissors, wheels }
+  const jack = group(cart)
+  jack.position.set(0, .35, .59)
+  cylinder(jack, .082, .72, dark, 0, .37, 0)
+  cylinder(jack, .085, .07, edge, 0, .72, 0, 20)
+  const piston = cylinder(jack, .038, 1, silver, 0, 0, 0)
+  return { cart, deck, scissors, wheels, jack, piston }
 }
 
 function createContactShadows(scene, bays) {
@@ -312,39 +356,88 @@ function createContactShadows(scene, bays) {
 
 function buildWorkbench(scene, refresh) {
   const worktop = new T.MeshPhysicalMaterial({
-    color: 0xaf8060, roughness: .58, clearcoat: .27, clearcoatRoughness: .44, envMapIntensity: .32
+    color: 0x88745c, roughness: 1, envMapIntensity: .25, specularIntensity: .21,
+    normalScale: new T.Vector2(.66, .66)
   })
-  const bench = shape(scene, new T.BoxGeometry(11.7, .28, 15.8), worktop, 0, -.14, -axleSpacing / 2)
+  const bench = shape(scene, new RoundedBoxGeometry(11.7, .46, 15.8, 3, .105),
+    worktop, 0, -.23, -axleSpacing / 2)
   bench.castShadow = false
-  new T.TextureLoader().load(worktopUrl, texture => {
-    texture.colorSpace = T.SRGBColorSpace
-    texture.anisotropy = 4
-    worktop.color.setHex(0xffd29b)
-    worktop.map = texture
-    worktop.needsUpdate = true
-    refresh()
-  })
-
+  const maps = {
+    map: worktopUrl,
+    normalMap: worktopNormalUrl,
+    roughnessMap: worktopRoughnessUrl
+  }
+  const loader = new T.TextureLoader()
+  for (const [property, url] of Object.entries(maps)) {
+    loader.load(url, texture => {
+      texture.anisotropy = 8
+      if (property === 'map') {
+        texture.colorSpace = T.SRGBColorSpace
+        worktop.color.setHex(0xfff9eb)
+      }
+      worktop[property] = texture
+      worktop.needsUpdate = true
+      refresh()
+    })
+  }
+  for (const [material, url] of [[brass, brassRoughnessUrl], [amber, powderRoughnessUrl]]) {
+    loader.load(url, texture => {
+      material.roughnessMap = texture
+      material.needsUpdate = true
+      refresh()
+    })
+  }
+  return worktop
 }
 
 function buildDeskLamp(scene) {
   const lamp = group(scene)
   lamp.position.set(-3.42, 0, .21)
-  cylinder(lamp, .415, .095, dark, 0, .0475, 0, 40)
-  cylinder(lamp, .386, .051, brass, 0, .117, 0, 40)
-  cylinder(lamp, .098, .56, brass, 0, .39, 0)
-  beam(lamp, [0, .61, 0], [-.28, 1.98, -.11], .056, .105, brass)
-  beam(lamp, [-.28, 1.98, -.11], [.26, 2.97, -.17], .056, .105, brass)
-  cylinder(lamp, .11, .21, brass, -.28, 1.98, -.11).rotation.z = Math.PI / 2
+  cylinder(lamp, .418, .063, dark, 0, .0315, 0, 48)
+  cylinder(lamp, .398, .082, bronze, 0, .100, 0, 48)
+  ring(lamp, .397, .33, .012, brass, 0, .147, 0)
+  cylinder(lamp, .092, .56, brass, 0, .415, 0)
+  const hinge = [-.28, 1.98, -.11]
+  const hingeTop = [.26, 2.97, -.17]
+  for (const x of [-.036, .036]) {
+    beam(lamp, [x, .63, 0], [hinge[0] + x, hinge[1], hinge[2]], .039, .055, brass)
+    beam(lamp, [hinge[0] + x, hinge[1], hinge[2]], [hingeTop[0] + x, hingeTop[1], hingeTop[2]], .039, .054, brass)
+  }
+  cylinder(lamp, .103, .17, bronze, ...hinge, 24).rotation.z = Math.PI / 2
+  cylinder(lamp, .056, .205, brass, ...hinge, 12).rotation.z = Math.PI / 2
+
   const head = group(lamp)
-  head.position.set(.26, 2.97, -.17)
-  head.rotation.z = -.34
-  head.rotation.x = -.17
-  const profile = [[.03, .43], [.19, .42], [.28, .35], [.40, .18], [.51, .035],
-    [.524, .019], [.521, 0], [.495, 0], [.47, .037], [.38, .17], [.25, .34], [.03, .40]]
-  shape(head, new T.LatheGeometry(profile.map(point => new T.Vector2(...point)), 32), brass, 0, 0, 0)
-  const diffuser = new T.MeshBasicMaterial({ color: 0xffd995, toneMapped: false })
-  cylinder(head, .479, .014, diffuser, 0, .015, 0, 32)
+  head.position.set(...hingeTop)
+  const target = new T.Object3D()
+  target.position.set(1.95, -.26, .90)
+  lamp.add(target)
+  const lightDirection = target.position.clone().sub(head.position).normalize()
+  head.quaternion.setFromUnitVectors(new T.Vector3(0, -1, 0), lightDirection)
+  const profile = [[.054, .452], [.096, .444], [.139, .403], [.185, .339], [.246, .247],
+    [.348, .146], [.458, .068], [.506, .031], [.518, .014], [.517, 0], [.500, -.007],
+    [.488, .009], [.449, .044], [.330, .115], [.227, .216], [.162, .319], [.112, .397], [.053, .429]]
+  shape(head, new T.LatheGeometry(profile.map(point => new T.Vector2(...point)), 64), brass, 0, 0, 0)
+  ring(head, .513, .485, .020, bronze, 0, -.006, 0)
+  cylinder(head, .074, .13, bronze, 0, .48, 0, 24)
+
+  const enamel = new T.MeshStandardMaterial({
+    color: 0xcdac83, roughness: .74, emissive: 0x915426, emissiveIntensity: .31, side: T.DoubleSide
+  })
+  const lining = [[.474, .025], [.425, .067], [.315, .138], [.214, .231], [.150, .331], [.10, .401]]
+  shape(head, new T.LatheGeometry(lining.map(point => new T.Vector2(...point)), 48), enamel, 0, 0, 0)
+  const bulb = new T.MeshBasicMaterial({ color: 0xffdda0, toneMapped: false })
+  const globe = shape(head, new T.SphereGeometry(.115, 20, 12), bulb, 0, .17, 0)
+  globe.castShadow = false
+  globe.scale.y = 1.31
+
+  const cable = [[-.06, .11, -.36], [-.17, .045, -.59], [-.47, .037, -.89], [-.40, .028, -1.31],
+    [-.75, .021, -1.69], [-.95, .017, -2.36]]
+  shape(lamp, new T.TubeGeometry(new T.CatmullRomCurve3(cable.map(point => new T.Vector3(...point))),
+    25, .018, 7, false), rubber, 0, 0, 0)
+  const bulbLight = new T.SpotLight(0xffc988, 73, 13, .69, .65)
+  bulbLight.position.copy(head.position).addScaledVector(lightDirection, .18)
+  bulbLight.target = target
+  lamp.add(bulbLight)
   return lamp
 }
 
@@ -374,43 +467,42 @@ export function createScene(host) {
   const renderer = new T.WebGLRenderer({ antialias: true, alpha: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75))
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = T.BasicShadowMap
-  renderer.toneMapping = T.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.25
+  renderer.shadowMap.type = T.PCFShadowMap
+  renderer.toneMapping = T.AgXToneMapping
+  renderer.toneMappingExposure = 1.21
   renderer.domElement.setAttribute('aria-hidden', 'true')
   host.append(renderer.domElement)
 
-  const room = new RoomEnvironment()
-  const reflector = new T.MeshBasicMaterial({ color: new T.Color(0xffe0b8).multiplyScalar(5) })
-  const strip = new T.Mesh(new T.PlaneGeometry(2, 8), reflector)
-  strip.position.set(-4.7, 4.2, 1.8)
-  strip.lookAt(0, 0, 0)
-  room.add(strip)
-  const pmrem = new T.PMREMGenerator(renderer)
-  scene.environment = pmrem.fromScene(room).texture
-  scene.environmentIntensity = 1.34
-  room.dispose()
-  pmrem.dispose()
+  let dirty = true
+  const worktop = buildWorkbench(scene, () => { dirty = true })
+  new HDRLoader().load(studioUrl, texture => {
+    texture.mapping = T.EquirectangularReflectionMapping
+    scene.environment = texture
+    scene.environmentIntensity = .74
+    scene.environmentRotation.y = .63
+    worktop.envMap = texture
+    worktop.envMapRotation.y = .63
+    worktop.needsUpdate = true
+    dirty = true
+  })
 
   const camera = new T.OrthographicCamera()
-  const key = new T.DirectionalLight(0xffdfb1, 4.4)
-  key.position.set(-3.7, 7.8, 5.3)
-  scene.add(key.target)
+  const key = new T.DirectionalLight(0xffedda, 2.58)
   key.castShadow = true
   key.shadow.mapSize.set(1024, 1024)
-  Object.assign(key.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, far: 23 })
+  key.shadow.radius = 3
   key.shadow.normalBias = .016
+  key.shadow.bias = -.0002
+  Object.assign(key.shadow.camera, { left: -5.4, right: 5.4, top: 5.4, bottom: -5.4, far: 23 })
   key.shadow.camera.updateProjectionMatrix()
-  scene.add(new T.HemisphereLight(0xffe6c8, 0xb6a288, 1.00), key)
-  const rim = new T.DirectionalLight(0xfff0d5, 1.95)
-  rim.position.set(-4, 3.7, -3)
+  scene.add(key.target)
+  scene.add(new T.HemisphereLight(0xffefe0, 0x927f69, .46), key)
+  const rim = new T.DirectionalLight(0xe5e8ed, .68)
   scene.add(rim)
-  let dirty = true
-  buildWorkbench(scene, () => { dirty = true })
   const bays = buildChassis(scene)
   const cartShadow = createContactShadows(scene, bays)
   const lamp = buildDeskLamp(scene)
-  const { cart, deck, scissors, wheels } = buildCart(scene)
+  const { cart, deck, scissors, wheels, jack, piston } = buildCart(scene)
   const axles = bays.map((bay, station) => buildAxle(bay, station === 1))
   axles[1].axle.visible = false
   const linkMarker = ring(axles[1].axle, .118, .104, .009, mint, 0, .35, -.34)
@@ -538,6 +630,12 @@ export function createScene(host) {
       member.scale.y = direction.length()
       member.quaternion.setFromUnitVectors(up, direction.normalize())
     }
+    upper.set(0, deck.position.y - .34 + Math.sin(pitch) * .51, -.51)
+    direction.subVectors(upper, jack.position)
+    const stroke = direction.length() - .71
+    jack.quaternion.setFromUnitVectors(up, direction.normalize())
+    piston.position.y = .71 + stroke * .5
+    piston.scale.y = stroke + .025
     axle.position.set(x, supportedY + (1 - poses.load) * .43 + .055 * finalProgress, z + (1 - poses.load) * .26)
     axle.rotation.x = pitch + (1 - poses.load) * .075
     setBolts(bolts, state.bolts)
