@@ -1,7 +1,9 @@
-# S90 桌面模型工坊
+# S90 工艺工坊
 
-沃尔沃 S90 B5 智雅豪华版左前轮装配 Demo。拖动或点按装轮，再按高亮顺序交叉紧固五颗螺栓。
+[在线试玩](https://huo70127.github.io/s90-workshop/)
 
-试玩：https://huo70127.github.io/s90-workshop/
+沃尔沃 S90 B5 48V 轻混前副车架上车原型。界面标注「模拟工序」，结构、间隙和紧固顺序为教学示意。
 
-GitHub Pages 发布源使用 `main` 分支的根目录。页面与素材为静态文件，使用相对路径。
+本分支存放由 GitHub Pages 从仓库根目录发布的静态文件。Three.js 源码和本地构建说明见 [feat/procedural-assembly-v1](https://github.com/huo70127/s90-workshop/tree/feat/procedural-assembly-v1)。
+
+旧版试玩仍可通过页面上的「旧版试玩」进入。

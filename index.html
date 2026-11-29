@@ -3,66 +3,48 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#ede7da">
-  <meta name="description" content="从空车身开始，逐步装配沃尔沃 S90 B5 智雅豪华版模型。">
-  <title>S90 总装工位 · 空车身开始</title>
+  <meta name="theme-color" content="#11171c">
+  <title>前副车架上车 · S90 工艺工坊</title>
   <link rel="icon" href="data:,">
-  <script type="module" crossorigin src="./assets/model-DUjldiba.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/audio-DdgreSEg.js">
-  <link rel="stylesheet" crossorigin href="./assets/model-D5ZsCwyC.css">
+  <script type="module" crossorigin src="./assets/index-BKtW_JV4.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-ClkKhQNr.css">
 </head>
-<body data-model-assets="./model-assets/" data-assembly-assets="./model-assets/assembly/">
-  <header class="masthead">
-    <a class="brand" href="./" aria-label="S90 总装工位"><span class="badge">S90</span><span>模型总装工位</span></a>
-    <div class="model-label">B5 智雅豪华版 <i>48V 轻混</i></div>
-    <button class="sound" id="sound" type="button" aria-pressed="false">声音开启</button>
+<body>
+  <header class="topbar">
+    <a href="./" class="brand"><b>S90</b><span>工艺工坊</span></a>
+    <div class="utilities">
+      <a href="./legacy.html">旧版试玩</a>
+      <button id="sound" aria-pressed="false">声音关</button>
+      <button id="motion" aria-pressed="true">动效开</button>
+    </div>
   </header>
 
-  <main class="workbench">
-    <section class="exhibit" aria-labelledby="model-title">
-      <div class="model-name">
-        <div><p class="model-type">COLLECTOR MODEL / 模拟总装工序</p><h1 id="model-title">从一副空车身开始</h1></div>
-        <p class="trim" id="stage-count">工序 01 / 09</p>
-      </div>
+  <main>
+    <div class="title">
+      <div><p class="model">VOLVO S90 B5 · 48V 轻混</p><h1>前副车架上车</h1></div>
+      <span class="simulation">模拟工序</span>
+    </div>
 
-      <div class="photo" id="scene" data-stage="empty">
-        <img class="backdrop" id="body-state" src="./model-assets/assembly/shell.webp" alt="一辆午夜蓝 S90 注塑车身模型，车窗、灯具、轮胎和底盘部件尚未安装。" fetchpriority="high" draggable="false">
-        <div id="installed-parts" aria-hidden="true"></div>
-        <div class="scene-fasteners" id="scene-fasteners" aria-label="车身紧固点" hidden></div>
-        <button class="socket" id="socket" type="button" aria-label="吸附到当前安装位" hidden><span></span><small>安装位</small></button>
-        <button class="view-toggle" id="view-toggle" type="button" aria-label="切换至车身外观视角">翻回外观</button>
-        <div class="finish-glow" aria-hidden="true"></div>
-      </div>
-      <div class="exhibit-note">
-        <span><i></i><span id="caption">空车身 · 待装配</span></span>
-        <span id="part-location">模型演示 · 非原厂作业单</span>
-      </div>
-    </section>
+    <div class="workstation">
+      <section class="viewer" aria-label="三维装配工位">
+        <div id="scene"></div>
+        <div class="view-bar"><span id="view-label">车头侧视</span><button id="view" type="button">切换侧视</button></div>
+        <div class="legend"><span><i class="steel"></i>副车架</span><span><i class="amber"></i>承托架</span><span><i class="mint"></i>定位销与孔</span></div>
+        <output id="scene-error" hidden>三维工位需要浏览器启用 WebGL。</output>
+      </section>
 
-    <section class="tray" aria-labelledby="stage-title">
-      <div class="step-meta"><span id="step-name">车身下部</span><span class="step-dots" id="step-dots"></span></div>
-      <h2 id="stage-title">安装前副车架总成</h2>
-      <p class="guide" id="guide">第一步：拖动零件到车身下方，或点零件后再点发光安装位。</p>
-
-      <button class="part-tray" id="part-tray" type="button" aria-label="选择当前装配零件">
-        <span class="part-art"><img id="part-image" src="./model-assets/assembly/front-axle.webp" alt="" draggable="false"></span>
-        <span class="part-copy"><strong id="part-title">前副车架总成</strong><small id="part-description">含转向机、下控制臂与弹簧减振器</small></span>
-        <span class="part-grip" aria-hidden="true">↗</span>
-      </button>
-
-      <div class="fastener-panel" id="fastener-panel" hidden>
-        <div class="fastener-head"><strong id="fastener-title">逐颗紧固</strong><span id="fastener-count">0 / 4</span></div>
-        <p id="fastener-hint">按亮起的顺序点击，听到棘轮到位声。</p>
-        <div class="fastener-grid" id="fastener-grid" aria-label="逐颗安装紧固件"></div>
-      </div>
-
-      <div class="tray-actions">
-        <button class="place-action" id="place-action" type="button">拿起零件</button>
-        <button class="replay-action" id="replay-action" type="button" hidden>从空车身重玩</button>
-      </div>
-      <p class="feedback" id="feedback" role="status" aria-live="polite"></p>
-    </section>
+      <section class="panel" aria-labelledby="step-title">
+        <ol id="steps" aria-label="装配进度"></ol>
+        <div class="step-content">
+          <h2 id="step-title"></h2>
+          <p id="guide"></p>
+          <div id="controls"></div>
+          <p id="feedback" role="status"></p>
+          <button id="action" class="primary" type="button"></button>
+        </div>
+      </section>
+    </div>
+    <footer>结构、间隙和紧固顺序为教学示意。请勿用作实车维修依据。</footer>
   </main>
-  <img class="carry" id="carry" src="" alt="" draggable="false" hidden>
 </body>
 </html>
