@@ -26,3 +26,5 @@ npm run dev
 ## 发布
 
 原试玩 https://huo70127.github.io/s90-workshop/ 由 GitHub Pages 从 `main` 根目录发布。开发分支的构建输出为 `dist/`，使用相对资源路径，可托管在独立静态目录。Vite 在构建时也会复制旧试玩所需的静态文件。
+
+工作台木纹来自 Poly Haven 的 [Wood Table 001](https://polyhaven.com/a/wood_table_001)（CC0）。
