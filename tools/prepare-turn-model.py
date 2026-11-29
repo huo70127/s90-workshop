@@ -208,6 +208,7 @@ def budget(obj):
 
 def finish_grille_slats(grille):
     mesh = grille.data
+    positions = [grille.matrix_world @ vertex.co for vertex in mesh.vertices]
     adjoining = [set() for _ in mesh.vertices]
     for edge in mesh.edges:
         a, b = edge.vertices
@@ -215,9 +216,9 @@ def finish_grille_slats(grille):
         adjoining[b].add(a)
 
     # The source has individual narrow bars and a wide backing in the same black material.
-    # Polish only the bars' front faces so their dark sides and gaps are still visible.
+    # Polish the faces and the front bevels, preserving the darker rear faces and backing.
     unvisited = set(range(len(mesh.vertices)))
-    slats = set()
+    finished_depth = {}
     while unvisited:
         start = unvisited.pop()
         component = [start]
@@ -225,15 +226,18 @@ def finish_grille_slats(grille):
             neighbors = adjoining[vertex] & unvisited
             unvisited.difference_update(neighbors)
             component.extend(neighbors)
-        x = [(grille.matrix_world @ mesh.vertices[i].co).x for i in component]
+        x = [positions[i].x for i in component]
         if max(x) - min(x) < .04:
-            slats.update(component)
+            lip = min(positions[i].y for i in component)
+            finished_depth.update((i, lip + .027) for i in component)
 
     index = len(mesh.materials)
     mesh.materials.append(materials["grille_slat"])
     normal_matrix = grille.matrix_world.to_3x3().inverted().transposed()
     for face in mesh.polygons:
-        if face.vertices[0] in slats and (normal_matrix @ face.normal).normalized().y < -.48:
+        limit = finished_depth.get(face.vertices[0])
+        if (limit is not None and (grille.matrix_world @ face.center).y <= limit
+                and (normal_matrix @ face.normal).normalized().y < -.25):
             face.material_index = index
 
 
