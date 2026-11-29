@@ -28,7 +28,7 @@ const clamp = value => Math.min(1, Math.max(0, value))
 function image(name, ready) {
   const element = new Image()
   element.onload = ready
-  element.src = name.startsWith('./') ? name : assets + name + '.webp'
+  element.src = assets + name + '.webp'
   return element
 }
 
@@ -198,8 +198,10 @@ function drawLink(context, {pivot, eye}, value, active) {
 }
 
 export function createPhotoScene(host, onError) {
+  const original = host.querySelector('#exterior-photo')
   const canvas = document.createElement('canvas')
   canvas.setAttribute('aria-hidden', 'true')
+  canvas.hidden = true
   const context = canvas.getContext('2d')
   if (!context) throw new Error('Canvas 2D is unavailable')
   host.append(canvas)
@@ -208,7 +210,6 @@ export function createPhotoScene(host, onError) {
   let failed = false
   const wake = () => { dirty = true }
   const photo = image('underside', wake)
-  const original = image('./model-assets/workbench.webp', wake)
   let bodyTurn
   let lift
   const shell = image('shell', () => {
@@ -265,6 +266,21 @@ export function createPhotoScene(host, onError) {
     lastTurn = state.flip
     dirty = false
 
+    if (state.station === 0 && state.phase === 0 && !state.loaded) {
+      canvas.hidden = true
+      original.hidden = false
+      if (state.flip > 0 && bodyTurn) {
+        bodyTurn.draw(state.flip)
+      } else {
+        bodyTurn?.hide()
+      }
+      return
+    }
+    if (!photo.complete || !photo.naturalWidth) return
+
+    bodyTurn?.hide()
+    original.hidden = true
+    canvas.hidden = false
     const pixelRatio = Math.min(window.devicePixelRatio, 1.75)
     const w = Math.round(host.clientWidth * pixelRatio)
     const h = Math.round(host.clientHeight * pixelRatio)
@@ -272,19 +288,6 @@ export function createPhotoScene(host, onError) {
       canvas.width = w
       canvas.height = h
     }
-    if (state.station === 0 && state.phase === 0 && !state.loaded) {
-      if (!original.complete || !original.naturalWidth) return
-      context.setTransform(w / width, 0, 0, h / height, 0, 0)
-      if (state.flip > 0 && bodyTurn) {
-        bodyTurn.draw(state.flip)
-      } else {
-        bodyTurn?.hide()
-        context.drawImage(original, 0, 0, width, height)
-      }
-      return
-    }
-    bodyTurn?.hide()
-    if (!photo.complete || !photo.naturalWidth) return
 
     const isConnecting = state.station === 1 && state.phase === 6
     const zoom = isConnecting ? 1.52 : 1
