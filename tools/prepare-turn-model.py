@@ -5,10 +5,15 @@ blender --background --disable-autoexec downloaded.blend --python tools/prepare-
 Append --front-wheel to export the viewer's wheel or --detail to preserve the studio close-up details.
 """
 import sys
+from math import cos, pi
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import bmesh
 import bpy
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+from mathutils.geometry import convex_hull_2d
 
 EXTERIOR = {"BodyPanels", "Glass", "Headlights", "Taillights"}
 OTHER = {"Grille", "LowerGrille", "Underbody", "Exhaust System", "Emblem Front", "Windsheild Trim",
@@ -19,7 +24,8 @@ export_args = sys.argv[sys.argv.index("--") + 1:]
 front_wheel_only = "--front-wheel" in export_args
 detail = "--detail" in export_args
 CLOSE_UP_PANELS = {"Hood", "Fender Front", "Door Front", "Door Rear", "Bumper Front"}
-CLOSE_UP_PARTS = {"Emblem Grille", "Foglight Glass", "Foglight Reflector", "Foglight Shell", "Wheelhub FL"}
+CLOSE_UP_PARTS = {"Emblem Grille", "Foglight Glass", "Foglight Reflector", "Foglight Shell", "Wheelhub FL",
+                  "Studio diagonal grille"}
 CABIN_PARTS = {"CenterConsole", "SteeringWheel", "SteeringWheel Emblem", "SteeringColumn",
                "InfoTainment Screen", "Vents", "Knobs", "RearviewMirror", "Plane.057", "Plane.027"}
 CABIN_MATERIALS = {
@@ -111,7 +117,7 @@ if detail:
         "turn_lens": make_material("Turn signal lens", 0xCFD8D4, .13, .19, alpha=.24),
         "gloss_black": make_material("Gloss black trim", 0x151719, .16, .24, coat=.25),
         "grille_metal": make_material("Grille chrome", 0xD4CCBE, .91, .19),
-        "grille_slat": make_material("Grille slat chrome", 0xC6BEB2, .78, .23),
+        "grille_slat": make_material("Grille slat chrome", 0xDED1BB, .79, .17),
         "brake_atlas": make_material("Front rotor", 0xFFFFFF, .89, .31),
         "caliper": make_material("Cast caliper", 0x8D8C83, .72, .41),
     })
@@ -139,6 +145,8 @@ def material_key(obj, prior):
             return name
         if prior == materials["grille_slat"]:
             return "grille_slat"
+        if obj.name == "Studio diagonal grille":
+            return "gloss_black"
         if name == "headlight insides":
             return "lamp_atlas"
         if name == "glass headlights":
@@ -183,6 +191,8 @@ def budget(obj):
             return 34500
         if obj.name == "Grille":
             return 38500
+        if obj.name == "Studio diagonal grille":
+            return 14000
         if obj.name in {"Brake Disc FL", "Caliper FL"}:
             return 11000
         if any(collection.name == "Headlights" for collection in obj.users_collection):
@@ -206,7 +216,7 @@ def budget(obj):
     return 1650
 
 
-def finish_grille_slats(grille):
+def build_diagonal_grille(grille):
     mesh = grille.data
     positions = [grille.matrix_world @ vertex.co for vertex in mesh.vertices]
     adjoining = [set() for _ in mesh.vertices]
@@ -215,10 +225,8 @@ def finish_grille_slats(grille):
         adjoining[a].add(b)
         adjoining[b].add(a)
 
-    # The source has individual narrow bars and a wide backing in the same black material.
-    # Polish the faces and the front bevels, preserving the darker rear faces and backing.
     unvisited = set(range(len(mesh.vertices)))
-    finished_depth = {}
+    original_slats = set()
     while unvisited:
         start = unvisited.pop()
         component = [start]
@@ -228,21 +236,82 @@ def finish_grille_slats(grille):
             component.extend(neighbors)
         x = [positions[i].x for i in component]
         if max(x) - min(x) < .04:
-            lip = min(positions[i].y for i in component)
-            finished_depth.update((i, lip + .027) for i in component)
+            original_slats.update(component)
 
-    index = len(mesh.materials)
-    mesh.materials.append(materials["grille_slat"])
-    normal_matrix = grille.matrix_world.to_3x3().inverted().transposed()
-    for face in mesh.polygons:
-        limit = finished_depth.get(face.vertices[0])
-        if (limit is not None and (grille.matrix_world @ face.center).y <= limit
-                and (normal_matrix @ face.normal).normalized().y < -.25):
-            face.material_index = index
+    # Use the original bars' outline to fit the diagonal insert within the existing chrome surround.
+    points = [Vector((abs(positions[i].x), positions[i].z)) for i in original_slats]
+    hull = [points[index] for index in convex_hull_2d(points)]
+    if sum(point.cross(hull[(index + 1) % len(hull)]) for index, point in enumerate(hull)) < 0:
+        hull.reverse()
+    low = min(point.y for point in hull)
+    high = max(point.y for point in hull)
+    middle = (low + high) / 2
+    edges = [(point, hull[(index + 1) % len(hull)]) for index, point in enumerate(hull)]
+    edit = bmesh.new()
+    edit.from_mesh(mesh)
+    bmesh.ops.delete(edit, geom=[vertex for vertex in edit.verts if vertex.index in original_slats], context="VERTS")
+    edit.to_mesh(mesh)
+    edit.free()
+    bpy.context.view_layer.update()
+    backing = BVHTree.FromObject(grille, bpy.context.evaluated_depsgraph_get())
+    to_local = grille.matrix_world.inverted()
+    ray_direction = to_local.to_3x3() @ Vector((0, 1, 0))
+    profile = [(-.009, .014), (.009, .014), (.009, -.002), (.0045, -.008),
+               (-.0045, -.008), (-.009, -.002)]
+    vertices, faces, chrome_faces = [], [], []
+    for index in range(-13, 14):
+        start = len(vertices)
+        centers = []
+        for step in range(49):
+            t = step / 48
+            z = low + .005 + t * (high - low - .010)
+            x = index * .0385 + .54 * (z - middle) + .013 * (1 - cos(pi * t))
+            profile_point = Vector((abs(x), z))
+            if not all((b - a).cross(profile_point - a) >= .006 * (b - a).length for a, b in edges):
+                continue
+            y = -2.509 + .242 * x * x + .008 * t
+            hit, _, _, _ = backing.ray_cast(to_local @ Vector((x, -3, z)), ray_direction)
+            if hit is not None:
+                y = min(y, (grille.matrix_world @ hit).y - .008)
+            centers.append((x, y, z))
+        if len(centers) < 2:
+            continue
+        for x, y, z in centers:
+            for dx, dy in profile:
+                vertices.append((x + dx, y + dy, z - .54 * dx))
+        count = len(profile)
+        for step in range(len(centers) - 1):
+            start_ring = start + step * count
+            end_ring = start_ring + count
+            for side in range(count):
+                adjacent = (side + 1) % count
+                faces.append((start_ring + side, end_ring + side, end_ring + adjacent, start_ring + adjacent))
+                if side in {2, 3, 4}:
+                    chrome_faces.append(len(faces) - 1)
+        faces.append(tuple(range(start, start + count)))
+        end = start + (len(centers) - 1) * count
+        faces.append(tuple(reversed(range(end, end + count))))
+
+    if not vertices or min(point[0] for point in vertices) > -.33 or max(point[0] for point in vertices) < .33:
+        raise ValueError("Diagonal grille insert must span both sides of the opening")
+    insert = bpy.data.meshes.new("Diagonal grille insert")
+    insert.from_pydata(vertices, [], faces)
+    insert.materials.append(materials["gloss_black"])
+    insert.materials.append(materials["grille_slat"])
+    for face in chrome_faces:
+        insert.polygons[face].material_index = 1
+    bars = bpy.data.objects.new("Studio diagonal grille", insert)
+    bpy.context.collection.objects.link(bars)
+
+    for name in ("Emblem Front", "Emblem Grille"):
+        emblem = bpy.data.objects[name]
+        location = emblem.matrix_world.copy()
+        location.translation.y -= .031
+        emblem.matrix_world = location
 
 
 if detail:
-    finish_grille_slats(bpy.data.objects["Grille"])
+    build_diagonal_grille(bpy.data.objects["Grille"])
 
 source_objects = [obj for obj in bpy.data.objects if select(obj)]
 for source in source_objects:

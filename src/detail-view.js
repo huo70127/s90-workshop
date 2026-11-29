@@ -40,16 +40,15 @@ function studioReflections(renderer, lampRig) {
   const diffusion = new THREE.CanvasTexture(image)
 
   const room = new THREE.Scene()
-  room.background = new THREE.Color(0x4a4d4e)
+  room.background = new THREE.Color(0x30363b)
   const capturePoint = new THREE.Vector3(0, .95, 0)
   const panels = [
     // Long reflectors cover the hood and both doors at the reference camera angle.
-    { position: [2.05, 3.79, -7.65], size: [11.5, .19], color: 0xf1eee8, intensity: 3.95, yaw: 0, roll: -.18, spill: .46 },
-    { position: [4.35, 3.66, 5.6], size: [13, .94], color: 0xecf0f1, intensity: 5.25, yaw: Math.PI, spill: .19 },
-    { position: [3.9, 1.22, 5.8], size: [12.6, 1.10], color: 0xdde5ec, intensity: 1.62, yaw: Math.PI },
-    { position: [2.05, .15, 5.45], size: [13, 1.05], color: 0xddd0be, intensity: 1.25, yaw: Math.PI },
-    { position: [-6.2, 1.65, -3.4], size: [5.5, 2.6], color: 0xffedde, intensity: 5.1, yaw: 1.08 },
-    { position: [1.8, 4.6, -2.6], size: [5.2, .63], color: 0xffcd97, intensity: 2.6, yaw: -.35 },
+    { position: [4.35, 3.67, 5.6], size: [13, .20], color: 0xeaf2fa, intensity: 7.2, yaw: Math.PI, spill: .20 },
+    { position: [3.9, 1.22, 5.8], size: [12.6, .95], color: 0xdde5ec, intensity: 1.28, yaw: Math.PI },
+    { position: [2.05, .15, 5.45], size: [13, .85], color: 0xddd0be, intensity: 1.05, yaw: Math.PI },
+    { position: [-6.0, .97, -5.0], size: [5.3, 2.1], color: 0xffedde, intensity: 4.65, yaw: .72 },
+    { position: [1.8, 4.6, -2.6], size: [5.2, .37], color: 0xffcd97, intensity: 4.0, yaw: -.35, spill: .38 },
   ]
   const softboxes = panels.map(({ position, size, color, intensity, yaw, roll = 0 }) => {
     const material = new THREE.MeshBasicMaterial({
@@ -62,8 +61,20 @@ function studioReflections(renderer, lampRig) {
     room.add(reflector)
     return material
   })
+  // Curved studio strips picked from the hood's reflected directions at the comparison camera.
+  const strips = [
+    { path: [[2.93, 1.57, -7.28], [3.29, 1.39, -7.15], [3.65, 1.11, -7.02], [4.02, 1.23, -6.81], [4.33, 1.62, -6.56]], color: 0xffd7ad, intensity: 3.75, radius: .020 },
+    { path: [[2.76, 3.33, -6.77], [3.29, 2.91, -6.67], [3.75, 2.48, -6.60], [4.13, 2.45, -6.42]], color: 0xe8f3fc, intensity: 4.4, radius: .029 },
+  ]
+  for (const { path, color, intensity, radius } of strips) {
+    const rail = new THREE.CatmullRomCurve3(path.map(point => new THREE.Vector3(...point)))
+    const strip = new THREE.Mesh(new THREE.TubeGeometry(rail, 32, radius, 8, false),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(intensity) }))
+    strip.position.copy(capturePoint)
+    room.add(strip)
+  }
   const generator = new THREE.PMREMGenerator(renderer)
-  const unlit = generator.fromScene(room, .019, .1, 24, { position: capturePoint })
+  const unlit = generator.fromScene(room, .008, .1, 24, { position: capturePoint })
   // The long studio cards pick up a small part of the warm room spill when the lamp is on.
   panels.forEach(({ intensity, spill = 0 }, index) => {
     if (spill) softboxes[index].color.lerp(lampRig.bulbLight.color.clone().multiplyScalar(intensity * 1.16), spill)
@@ -73,7 +84,7 @@ function studioReflections(renderer, lampRig) {
   const aim = lampRig.bulbLight.target.getWorldPosition(new THREE.Vector3())
   const direction = aim.clone().sub(opening).normalize()
   const source = new THREE.Mesh(new THREE.CircleGeometry(.48, 48), new THREE.MeshBasicMaterial({
-    color: lampRig.bulbLight.color.clone().multiplyScalar(5.3), map: diffusion, transparent: true, depthWrite: false
+    color: lampRig.bulbLight.color.clone().multiplyScalar(3.05), map: diffusion, transparent: true, depthWrite: false
   }))
   source.position.copy(opening).addScaledVector(direction, .027)
   source.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), direction)
@@ -83,7 +94,7 @@ function studioReflections(renderer, lampRig) {
   bounce.position.set(aim.x - .32, .011, aim.z + .12)
   bounce.rotation.x = -Math.PI / 2
   room.add(source, bounce)
-  const lit = generator.fromScene(room, .019, .1, 24, { position: capturePoint })
+  const lit = generator.fromScene(room, .008, .1, 24, { position: capturePoint })
   generator.dispose()
   diffusion.dispose()
   for (const reflector of room.children) {
@@ -143,34 +154,36 @@ function setCarFinish(car) {
     if (!part.isMesh) return
     const material = part.material
     part.castShadow = !material.transparent
+    part.receiveShadow = /upholstery|Dashboard trim|Console trim|Steering wheel|door trim/.test(material.name)
     switch (material.name) {
       case 'Workshop Midnight blue':
-        material.color.set(0x10384a)
-        material.metalness = .65
-        material.roughness = .186
-        material.clearcoat = .81
-        material.clearcoatRoughness = .086
+        material.color.set(0x0d2d3d)
+        material.metalness = .60
+        material.roughness = .164
+        material.clearcoat = .98
+        material.clearcoatRoughness = .059
         break
       case 'Workshop Polished steel':
-        material.roughness = .29
+        material.roughness = .245
         break
       case 'Workshop Smoke glass':
-        material.color.set(0x5f6667)
-        material.opacity = .225
-        material.roughness = .13
+        material.color.set(0x38474a)
+        material.opacity = .185
+        material.roughness = .097
         break
       case 'Workshop Grille chrome':
         material.envMapIntensity = 1.23
         break
       case 'Workshop Grille slat chrome':
-        material.color.set(0xd1c4af)
-        material.metalness = .59
-        material.envMapIntensity = 1.38
+        material.color.set(0xd8cab1)
+        material.metalness = .71
+        material.envMapIntensity = 1.46
         break
       case 'Workshop Front seat upholstery':
       case 'Workshop Rear seat upholstery':
         material.color.set(0xd2b692)
         material.roughness = .64
+        material.envMapIntensity = .77
         break
       case 'Workshop Console trim':
       case 'Workshop Front door trim':
@@ -188,6 +201,40 @@ function setCarFinish(car) {
         break
     }
   })
+}
+
+function addDoorMouldings(cradle) {
+  const chrome = new THREE.MeshStandardMaterial({ color: 0xc6c4be, metalness: .76, roughness: .22 })
+  for (const side of [-1, 1]) {
+    for (const ends of [[-1.13, .084], [.109, .99]]) {
+      const points = ends.map(x => new THREE.Vector3(x, .116, .61 + side * .897))
+      const curve = new THREE.LineCurve3(...points)
+      cradle.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 1, .011, 8, false), chrome))
+    }
+  }
+}
+
+function addVisibleRotorFace(cradle) {
+  const face = new THREE.Shape()
+  face.absarc(0, 0, .226, 0, Math.PI * 2)
+  for (let index = 0; index < 5; index++) {
+    const angle = index * (Math.PI * 2 / 5)
+    const hole = new THREE.Path()
+    hole.absarc(.073 * Math.cos(angle), .073 * Math.sin(angle), .014, 0, Math.PI * 2, true)
+    face.holes.push(hole)
+  }
+  const bore = new THREE.Path()
+  bore.absarc(0, 0, .025, 0, Math.PI * 2, true)
+  face.holes.push(bore)
+  const geometry = new THREE.ExtrudeGeometry(face, {
+    depth: .008, bevelSize: .003, bevelThickness: .002, bevelSegments: 2, curveSegments: 24
+  })
+  const material = new THREE.MeshPhysicalMaterial({
+    color: 0xc3bcb0, metalness: .64, roughness: .32, anisotropy: .31
+  })
+  const rotor = new THREE.Mesh(geometry, material)
+  rotor.position.set(-1.613, .204, 1.437)
+  cradle.add(rotor)
 }
 
 async function start() {
@@ -320,6 +367,8 @@ async function start() {
   car.position.set(0, -.175, .61)
   setCarFinish(car)
   cradle.add(car)
+  addDoorMouldings(cradle)
+  addVisibleRotorFace(cradle)
 
   quality.addEventListener('change', event => {
     selectedRatio = Number(event.target.value)
