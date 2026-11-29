@@ -6,13 +6,14 @@
   <meta name="theme-color" content="#252821">
   <title>S90 画质对照 · S90 工艺工坊</title>
   <link rel="icon" href="data:,">
-  <script type="module" crossorigin src="../../assets/detail-DJVQrKsT.js"></script>
+  <script type="module" crossorigin src="../../assets/detail-CcrwOyKE.js"></script>
   <link rel="modulepreload" crossorigin href="../../assets/modulepreload-polyfill-P2Xu9kJm.js">
   <link rel="modulepreload" crossorigin href="../../assets/studio-small-03-C6TraO3y.js">
   <link rel="modulepreload" crossorigin href="../../assets/RoundedBoxGeometry-SHVnRAqt.js">
   <link rel="modulepreload" crossorigin href="../../assets/meshopt_decoder.module-BcYw4rRR.js">
-  <link rel="modulepreload" crossorigin href="../../assets/scene-Xu2CEdrK.js">
-  <link rel="stylesheet" crossorigin href="../../assets/detail-DTJTVjyd.css">
+  <link rel="modulepreload" crossorigin href="../../assets/scene-DQvDVeZj.js">
+  <link rel="modulepreload" crossorigin href="../../assets/sound-BpqP6Rh6.js">
+  <link rel="stylesheet" crossorigin href="../../assets/detail-DvUokALJ.css">
   <link rel="stylesheet" crossorigin href="../../assets/car-viewer-CoOxRT3O.css">
 </head>
 <body>
@@ -22,12 +23,13 @@
   </header>
 
   <main>
-    <div class="title"><h1>S90 画质对照</h1></div>
-    <div class="comparison">
+    <div class="title"><h1 id="detail-title">S90 画质对照</h1></div>
+    <div class="comparison" id="detail-layout">
       <section class="viewer" aria-labelledby="detail-heading">
-        <h2 id="detail-heading">实时 3D <span id="angle" class="angle">0°</span></h2>
+        <h2 id="detail-heading"><span id="detail-view-label">实时 3D</span> <span id="angle" class="angle">0°</span></h2>
         <div id="detail-stage" class="detail-stage" data-lamp="on">
           <p id="detail-status" role="status">正在加载 3D 工位…</p>
+          <button id="assembly-hotspot" type="button" hidden>旋入</button>
         </div>
         <div class="detail-controls">
           <fieldset id="quality" disabled>
@@ -39,6 +41,25 @@
           <button id="lift" type="button" aria-pressed="false" disabled>掀起车身</button>
           <output id="readout"></output>
           <button id="lamp-toggle" type="button" aria-label="台灯" aria-pressed="true" disabled>台灯开</button>
+          <button id="assembly-enter" type="button" disabled>开始前副车架装配</button>
+        </div>
+      </section>
+
+      <section id="assembly-panel" class="viewer" aria-labelledby="assembly-step" hidden>
+        <div class="assembly-overview">
+          <span>模拟工序</span>
+          <span id="assembly-progress"></span>
+        </div>
+        <h2 id="assembly-step" tabindex="-1"></h2>
+        <p id="assembly-guide"></p>
+        <div id="assembly-inputs"></div>
+        <p id="assembly-feedback" role="status"></p>
+        <button id="assembly-action" type="button"></button>
+        <div class="assembly-tools">
+          <button id="assembly-side" type="button" aria-pressed="false">查看反侧</button>
+          <button id="assembly-motion" type="button" aria-pressed="true">动效开</button>
+          <button id="assembly-sound" type="button" aria-pressed="true">声音开</button>
+          <button id="assembly-exit" type="button">返回整车</button>
         </div>
       </section>
 
