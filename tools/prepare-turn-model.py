@@ -29,7 +29,8 @@ PANEL_RETURNS = {"Bumper Front", "Door Front", "Door Rear", "Fender Front"}
 CLOSE_UP_PARTS = {"Emblem Grille", "Foglight Glass", "Foglight Reflector", "Foglight Shell", "Wheelhub FL",
                   "Studio diagonal grille"}
 CABIN_PARTS = {"CenterConsole", "SteeringWheel", "SteeringWheel Emblem", "SteeringColumn",
-               "InfoTainment Screen", "Vents", "Knobs", "RearviewMirror", "Plane.057", "Plane.027"}
+               "InfoTainment Screen", "Vents", "Knobs", "RearviewMirror", "Plane.057", "Plane.027",
+               "Shifterknob", "Shifterknob Crystal", "Driver Carpet", "PassengerCarpet", "Rear Carpet"}
 CABIN_MATERIALS = {
     "front seat": ("Front seat upholstery", "Front_Seat_Base_Color Tan.png", "Front_Seat_Normal_OpenGL.png", 768),
     "rear seats": ("Rear seat upholstery", "Rear Seats_Base_Color Tan.png", "Rear Seats_Normal_OpenGL.png", 768),
@@ -92,10 +93,26 @@ def assembly_part(obj):
         return "rear-bumper", False
     if name == "Exhaust System":
         return "exhaust", False
-    if "Glass" in collections or name.startswith(("Windsheild", "QuarterPanel")):
+    if name.startswith("Windsheild Rear") or name.lower().startswith("quarterpanel"):
+        return "rear-glass", False
+    if name.startswith("SunRoof"):
+        return "roof", False
+    if name.startswith(("Windsheild", "RearviewMirror")):
         return "glass", False
-    if name in {"Driver Seat", "Passenger Seat", "Rear Seats"}:
-        return "seats", False
+    if name in {"Shell", "RearShelf", "Driver Carpet", "PassengerCarpet", "Rear Carpet"}:
+        return "cabin-liner", False
+    if name == "Driver Seat":
+        return "seat-left", False
+    if name == "Passenger Seat":
+        return "seat-right", False
+    if name == "Rear Seats":
+        return "rear-seat", False
+    if name == "InfoTainment Screen":
+        return "display", False
+    if name.startswith("Shifterknob"):
+        return "selector", False
+    if name == "CenterConsole":
+        return "console", False
     if "Interior" in collections:
         return "cockpit", False
     raise ValueError(f"No assembly group for {obj.name}")

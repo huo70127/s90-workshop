@@ -41,6 +41,7 @@
 #assembly-step { display: block; padding: 9px 0 0; font-size: 1.25rem; }
 #assembly-guide, #assembly-feedback { margin: 8px 0 12px; line-height: 1.5; font-size: .85rem; }
 #assembly-guide { color: var(--muted); }
+#assembly-source { display: inline-block; margin-bottom: 10px; color: #c8d8cb; font-size: .75rem; text-decoration: underline; text-underline-offset: 2px; }
 #assembly-feedback { min-height: 1.26rem; color: #e7cb9e; }
 #assembly-feedback[data-ready="true"] { color: #b6e5c7; }
 #assembly-action { width: 100%; }
