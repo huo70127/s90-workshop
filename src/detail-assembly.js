@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { assemblies } from './assembly.js'
+import { bodySteps, createBodyAssembly } from './body-assembly.js'
 import { createFrontSubframe } from './front-subframe.js'
 import { playSound } from './sound.js'
 
@@ -7,7 +8,7 @@ const { phases, bolts: boltNames } = assemblies[0]
 const mix = THREE.MathUtils.lerp
 const freshState = () => ({
   phase: 0, height: 1.25, pitch: -6, offset: .17, push: 0,
-  loaded: 0, withdrawn: 0, bolts: [0, 0, 0, 0], complete: false
+  loaded: 0, withdrawn: 0, bolts: [0, 0, 0, 0], complete: false, partTravel: 0
 })
 
 export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, flatten, reducedMotion }) {
@@ -26,7 +27,6 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
   const motionToggle = byId('assembly-motion')
   const soundToggle = byId('assembly-sound')
   const hotspot = byId('assembly-hotspot')
-  const title = byId('detail-title')
   const viewLabel = byId('detail-view-label')
   const angle = byId('angle')
 
@@ -39,11 +39,16 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
   const nextEye = new THREE.Vector3()
   const nextTarget = new THREE.Vector3()
   const projected = new THREE.Vector3()
+  const body = createBodyAssembly(car)
   let state = freshState()
   let rig
   let active = false
   let failed = false
   let opening = 0
+  let bodyStage = false
+  let bodyBlend = 0
+  let bodyIndex = 0
+  let lampPower = 0
   let clip = null
   let lastFrame
   let motion = !reducedMotion.matches
@@ -60,6 +65,7 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
   const currentBolt = () => state.phase === 4 || state.phase === 5
     ? state.bolts.findIndex(value => value < boltTarget()) : -1
   const audio = name => { if (sound) playSound(name) }
+  const partReady = () => state.partTravel >= .94
 
   function updateToggles() {
     motionToggle.setAttribute('aria-pressed', String(motion))
@@ -68,7 +74,9 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
     soundToggle.textContent = sound ? '声音开' : '声音关'
     side.setAttribute('aria-pressed', String(reversed))
     side.textContent = reversed ? '回到操作侧' : '查看反侧'
-    viewLabel.textContent = !active ? '实时 3D' : reversed ? '车底反侧' : '前副车架工位'
+    viewLabel.textContent = !active ? '车身预览' : bodyStage
+      ? (reversed ? '车身反侧' : '车身工位')
+      : (reversed ? '车底反侧' : '前副车架工位')
   }
 
   function updateControls() {
@@ -78,8 +86,24 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
     let allowed = true
     let label
     let message
-    if (complete) {
-      label = '重新装配'
+    if (bodyStage) {
+      const part = bodySteps[bodyIndex]
+      if (!part) {
+        label = '重新装配'
+        message = '装配完成，前照灯试灯通过。'
+      } else if (part.id === 'lamp-test') {
+        label = '接通并点亮'
+        message = busy ? '正在接通大灯。' : '左右大灯已固定，等待接通。'
+      } else if (part.id === 'lamp-check') {
+        label = '继续装配'
+        message = '左右日行灯均已点亮。'
+      } else {
+        label = '固定' + part.label
+        allowed = partReady()
+        message = busy ? '部件正在落座。' : allowed ? '部件已对准安装位。' : '将部件拉向导线末端。'
+      }
+    } else if (complete) {
+      label = '继续装配车身'
       message = '检查通过，承托架已撤离。'
     } else if (phase === 0) {
       label = '放上承托架'
@@ -184,20 +208,76 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
     })
   }
 
+  function reset() {
+    rig.reset()
+    state = freshState()
+    bodyIndex = 0
+    lampPower = 0
+    bodyStage = false
+    body.pose(0, 0, false, 0)
+    updateToggles()
+    renderControls()
+    animate(610, p => { bodyBlend = 1 - p }, updateControls)
+  }
+
+  function advancePart() {
+    bodyIndex++
+    state.partTravel = 0
+    renderControls()
+  }
+
+  function renderBodyControls() {
+    const part = bodySteps[bodyIndex]
+    exit.textContent = part ? '返回车身' : '返回整车'
+    step.textContent = part?.label ?? '整车装配完成'
+    progress.textContent = `车身工位 · ${Math.min(bodyIndex + 1, bodySteps.length)} / ${bodySteps.length}`
+    panel.dataset.operation = part?.id ?? 'completed'
+    if (!part) {
+      guide.textContent = '可查看反侧或返回整车。'
+      inputs.innerHTML = '<ul class="assembly-checklist"><li>前副车架已紧固</li><li>车身部件已固定</li><li>左右日行灯已通过试灯</li></ul>'
+      nextAction = reset
+    } else if (part.id === 'lamp-test') {
+      guide.textContent = '接通后观察灯罩下的雷神之锤光带。'
+      nextAction = () => {
+        audio('check')
+        animate(640, value => { lampPower = value }, advancePart)
+      }
+    } else if (part.id === 'lamp-check') {
+      guide.textContent = '可切换视角检查两侧光带。'
+      nextAction = advancePart
+    } else {
+      guide.textContent = '移动部件，对准后固定。'
+      dial('partTravel', '送入行程', 0, 1, .01, value => `${Math.round(value * 100)}%`, '靠近安装位后即可固定')
+      nextAction = () => {
+        if (!partReady()) return
+        const before = state.partTravel
+        audio('place')
+        animate(350, value => { state.partTravel = mix(before, 1, value) }, advancePart)
+      }
+    }
+    updateControls()
+  }
+
   function renderControls() {
+    inputs.replaceChildren()
+    if (bodyStage) return renderBodyControls()
+    exit.textContent = '返回车身'
     const { phase, complete } = state
     const [name, hint] = phases[phase]
-    step.textContent = complete ? '装配完成' : name
-    progress.textContent = `工序 ${phase + 1} / ${phases.length}`
-    guide.textContent = complete ? '切到反侧观察贴合，再返回整车。' : hint
-    inputs.replaceChildren()
+    step.textContent = complete ? '前副车架检查通过' : name
+    progress.textContent = `前副车架 · ${phase + 1} / ${phases.length}`
+    guide.textContent = complete ? '切到反侧检查，或继续安装车身部件。' : hint
+    panel.dataset.operation = complete ? 'subframe-check' : `subframe-${phase}`
 
     if (complete) {
       inputs.innerHTML = '<ul class="assembly-checklist"><li>定位销已入孔</li><li>四处安装面已贴合</li><li>四颗螺栓已完成最终紧固</li></ul>'
       nextAction = () => {
-        rig.reset()
-        state = freshState()
-        setPhase(0)
+        bodyStage = true
+        reversed = false
+        yawTarget = 1.05
+        updateToggles()
+        renderControls()
+        animate(800, p => { bodyBlend = p }, updateControls)
       }
     } else if (phase === 0) {
       nextAction = () => {
@@ -263,10 +343,11 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
     active = working
     panel.hidden = !working
     layout.classList.toggle('is-assembling', working)
-    title.textContent = working ? 'S90 前副车架装配' : 'S90 画质对照'
+    exit.textContent = bodyIndex === bodySteps.length ? '返回整车' : '返回车身'
     angle.hidden = working
-    canvas.setAttribute('aria-label', working ? '前副车架实时 3D 装配工位' : '木桌上的实时 3D S90 车身与承托架')
-    enter.textContent = state.complete ? '查看前副车架装配结果' : state.phase > 0 ? '继续前副车架装配' : '开始前副车架装配'
+    canvas.setAttribute('aria-label', working ? '实时 3D 装配工位' : '木桌上的实时 3D S90 车身与承托架')
+    enter.textContent = bodyIndex === bodySteps.length ? '查看装配结果'
+      : state.complete || state.phase > 0 ? '继续装配' : '从白车身开始装配'
     updateToggles()
   }
 
@@ -337,18 +418,29 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
     }
     const smoothing = motion ? 1 - Math.exp(-delta / 65) : 1
     yaw = Math.abs(yaw - yawTarget) < .007 ? yawTarget : mix(yaw, yawTarget, smoothing)
-    cradle.position.y = mix(displayHeight, .99, opening)
+    const liftProgress = opening * (1 - bodyBlend)
+    cradle.position.y = mix(displayHeight, .99, liftProgress)
     const bolt = currentBolt()
-    const isAligned = rig.place(state, opening, bolt)
+    const isAligned = rig.place(state, liftProgress, bolt)
     if (isAligned !== aligned) {
       aligned = isAligned
       if (active && state.phase === 2) updateControls()
     }
 
+    body.pose(bodyIndex, state.partTravel, active && bodyStage, lampPower)
     const workView = rig.view(state, bolt, yaw)
-    nextEye.copy(displayEye).lerp(workView.eye, opening)
-    nextTarget.copy(displayTarget).lerp(workView.target, opening)
-    const nextFov = mix(displayFov, workView.fov, opening)
+    let workFov = workView.fov
+    nextEye.copy(workView.eye)
+    nextTarget.copy(workView.target)
+    if (bodyBlend > 0) {
+      const bodyView = body.view(bodyIndex, state.partTravel, yaw, reversed)
+      nextEye.lerp(bodyView.eye, bodyBlend)
+      nextTarget.lerp(bodyView.target, bodyBlend)
+      workFov = mix(workFov, bodyView.fov, bodyBlend)
+    }
+    nextEye.lerp(displayEye, 1 - opening)
+    nextTarget.lerp(displayTarget, 1 - opening)
+    const nextFov = mix(displayFov, workFov, opening)
     const moving = eye.distanceTo(nextEye) + target.distanceTo(nextTarget) + Math.abs(camera.fov - nextFov) * .025 > .012
     const amount = moving && !clip && opening === 1 ? smoothing : 1
     eye.lerp(nextEye, amount)

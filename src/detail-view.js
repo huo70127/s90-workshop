@@ -224,6 +224,9 @@ function setCarFinish(car) {
         material.roughness = .151
         material.envMapIntensity = 1.59
         break
+      case 'Workshop Lamp internals':
+        material.envMapIntensity = 1.23
+        break
       case 'Workshop Front seat upholstery':
       case 'Workshop Rear seat upholstery':
         material.color.set(0xe0c4a2)
@@ -270,15 +273,17 @@ function setCarFinish(car) {
   }
 }
 
-function addDoorMouldings(cradle) {
+function addDoorMouldings(cradle, car) {
   const chrome = new THREE.MeshStandardMaterial({
     color: 0xe6e5e0, metalness: .84, roughness: .143, envMapIntensity: 1.44
   })
   for (const side of [-1, 1]) {
-    for (const ends of [[-1.13, .084], [.109, .99]]) {
+    for (const [position, ends] of [['front', [-1.13, .084]], ['rear', [.109, .99]]]) {
       const points = ends.map(x => new THREE.Vector3(x, .116, .61 + side * .897))
       const curve = new THREE.LineCurve3(...points)
-      cradle.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 1, .011, 8, false), chrome))
+      const strip = new THREE.Mesh(new THREE.TubeGeometry(curve, 1, .011, 8, false), chrome)
+      cradle.add(strip)
+      car.getObjectByName(`Workshop-part-${position}-door-${side > 0 ? 'left' : 'right'}`).attach(strip)
     }
   }
 }
@@ -319,6 +324,7 @@ function addVisibleRotorFace(cradle) {
   const rotor = new THREE.Mesh(geometry, material)
   rotor.position.set(-1.613, .204, 1.437)
   cradle.add(rotor)
+  return rotor
 }
 
 async function start() {
@@ -476,12 +482,12 @@ async function start() {
   car.position.set(0, -.175, .61)
   const applyPaint = setCarFinish(car)
   const options = new URLSearchParams(location.search)
-  const colour = options.get('paint') === 'white' ? 'white' : 'blue'
+  const colour = options.get('paint') === 'blue' ? 'blue' : 'white'
   paintColour.querySelector(`input[value="${colour}"]`).checked = true
   applyPaint(colour)
   cradle.add(car)
-  addDoorMouldings(cradle)
-  addVisibleRotorFace(cradle)
+  addDoorMouldings(cradle, car)
+  car.getObjectByName('Workshop-part-brakes').attach(addVisibleRotorFace(cradle))
   assembly = connectAssembly({
     canvas, scene, car, cradle, camera, refresh: requestDraw, reducedMotion,
     flatten(motion) {

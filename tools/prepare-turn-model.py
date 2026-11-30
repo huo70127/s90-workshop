@@ -54,8 +54,83 @@ def select(obj):
     if obj.name in OTHER or obj.name in INTERIOR:
         return True
     if "Wheels" in names and obj.name.startswith(WHEEL_PREFIXES):
-        return not (obj.name.endswith("FL") and obj.name.startswith(("Tire ", "Rim ")))
+        return detail or not (obj.name.endswith("FL") and obj.name.startswith(("Tire ", "Rim ")))
     return False
+
+
+def assembly_part(obj):
+    name = obj.name.strip()
+    collections = {collection.name for collection in obj.users_collection}
+    if "Headlights" in collections:
+        return "headlamp", True
+    if "Taillights" in collections:
+        return "taillamp", True
+    if name.startswith(("Door Front", "FrontDoorGlass", "MIrror", "MirrorTurnsignal")):
+        return "front-door", True
+    if name.startswith(("Door Rear", "RearDoorGlass")):
+        return "rear-door", True
+    if name.startswith(("Tire ", "Rim ")):
+        return "wheel-" + name[-2:].lower(), False
+    if name.startswith(("Brake Disc ", "Caliper ", "Wheelhub ")):
+        return "brakes", False
+    if name in {"Body Frame", "Floor"}:
+        return "body-shell", False
+    if name == "Underbody":
+        return "undertray", False
+    if name in {"Bumper Front", "LowerGrille", "Lower bumper trim",
+                "Foglight Glass", "Foglight Reflector", "Foglight Shell"}:
+        return "front-bumper", False
+    if name in {"Grille", "Studio diagonal grille"}:
+        return "grille", False
+    if name in {"Emblem Front", "Emblem Grille"}:
+        return "badge", False
+    if name in {"Hood", "Trunk"}:
+        return name.lower(), False
+    if name == "Fender Front":
+        return "fender", True
+    if name == "Bumper Rear":
+        return "rear-bumper", False
+    if name == "Exhaust System":
+        return "exhaust", False
+    if "Glass" in collections or name.startswith(("Windsheild", "QuarterPanel")):
+        return "glass", False
+    if name in {"Driver Seat", "Passenger Seat", "Rear Seats"}:
+        return "seats", False
+    if "Interior" in collections:
+        return "cockpit", False
+    raise ValueError(f"No assembly group for {obj.name}")
+
+
+def join_meshes(objects, name):
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in objects:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = objects[0]
+    if len(objects) > 1:
+        bpy.ops.object.join()
+    merged = bpy.context.object
+    merged.name = name
+    return merged
+
+
+def split_assembly_sides(obj):
+    # Bilateral parts in the source already have disconnected left and right surfaces.
+    for direction, side in ((1, "left"), (-1, "right")):
+        geometry = obj.data.copy()
+        edit = bmesh.new()
+        edit.from_mesh(geometry)
+        bmesh.ops.delete(edit, geom=[vertex for vertex in edit.verts if direction * vertex.co.x <= 0],
+                         context="VERTS")
+        edit.to_mesh(geometry)
+        edit.free()
+        if not geometry.polygons:
+            bpy.data.meshes.remove(geometry)
+            continue
+        half = bpy.data.objects.new(obj.name + " " + side, geometry)
+        bpy.context.collection.objects.link(half)
+        yield side, half
+    bpy.data.objects.remove(obj, do_unlink=True)
+
 
 def srgb(hex_code):
     channels = [(hex_code >> shift & 255) / 255 for shift in [16, 8, 0]]
@@ -115,7 +190,7 @@ if detail:
     materials.update({
         "lamp_atlas": make_material("Lamp internals", 0xFFFFFF, 1, .85),
         "lamp_lens": make_material("Clear lamp cover", 0xDCE6E9, .02, .10, alpha=.16, coat=.42),
-        "light_guide": make_material("Daylight guide", 0xD8E5E4, .12, .29, coat=.16),
+        "light_guide": make_material("Daylight guide", 0x89979E, .10, .23, coat=.20),
         "turn_lens": make_material("Turn signal lens", 0xCFD8D4, .13, .19, alpha=.24),
         "gloss_black": make_material("Gloss black trim", 0x151719, .16, .24, coat=.25),
         "grille_metal": make_material("Grille chrome", 0xD4CCBE, .91, .19),
@@ -126,6 +201,7 @@ if detail:
         "lower_slats": make_material("Lower grille slats", 0x4b5357, .28, .40),
         "lower_lip": make_material("Lower bumper chrome", 0xc9cac7, .86, .23),
         "front_paint": make_material("Front body paint", 0x10293d, .49, .31, coat=.43),
+        "body_floor": make_material("Body shell floor", 0x939c9f, .43, .47),
         "brake_atlas": make_material("Front rotor", 0xFFFFFF, .89, .31),
         "caliper": make_material("Cast caliper", 0x8D8C83, .72, .41),
     })
@@ -136,7 +212,7 @@ if detail:
         ("Normal_OpenGL", "Normal", "Non-Color"),
     ):
         atlas_texture(materials["lamp_atlas"], f"Headlight Insides_{image_name}.jpg", socket,
-                      1024, color_space, normal=socket == "Normal")
+                      1536, color_space, normal=socket == "Normal")
     atlas_texture(materials["brake_atlas"], "BrakediscAlbedo.png.001", "Base Color", 512, "sRGB")
     for key, (name, color_texture, normal_texture, size) in CABIN_MATERIALS.items():
         material = make_material(name, 0xFFFFFF, .05, .59 if "seat" in key else .43)
@@ -154,6 +230,8 @@ def material_key(obj, prior):
                 return key
         if obj.name in REFINED_CURVES and name == "car paint":
             return "front_paint"
+        if obj.name == "Floor":
+            return "body_floor"
         if obj.name == "LowerGrille":
             return "lower_intake"
         if name in CABIN_MATERIALS:
@@ -449,22 +527,35 @@ for source in source_objects:
     if len(geometry.polygons) > budget(source):
         modifier = output.modifiers.new("Turn decimation", "DECIMATE")
         modifier.ratio = budget(source) / len(geometry.polygons)
-    export_objects.append(output)
+    export_objects.append((source, output))
 
 bpy.ops.object.select_all(action="DESELECT")
-for obj in export_objects:
+for _, obj in export_objects:
     obj.select_set(True)
-bpy.context.view_layer.objects.active = export_objects[0]
-for obj in export_objects:
+for _, obj in export_objects:
     bpy.context.view_layer.objects.active = obj
     for mod in tuple(obj.modifiers):
         bpy.ops.object.modifier_apply(modifier=mod.name)
-bpy.context.view_layer.objects.active = export_objects[0]
-bpy.ops.object.join()
-merged = bpy.context.object
-merged.name = "S90 left front wheel" if front_wheel_only else "S90 studio model"
-merged.data.calc_loop_triangles()
-print("Turn mesh triangles:", len(merged.data.loop_triangles))
+
+if detail:
+    parts = {}
+    for source, obj in export_objects:
+        part, bilateral = assembly_part(source)
+        if bilateral:
+            for side, half in split_assembly_sides(obj):
+                parts.setdefault(part + "-" + side, []).append(half)
+        else:
+            parts.setdefault(part, []).append(obj)
+    merged = [join_meshes(objects, "Workshop-part-" + part) for part, objects in parts.items()]
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in merged:
+        obj.select_set(True)
+else:
+    merged = [join_meshes([obj for _, obj in export_objects],
+                          "S90 left front wheel" if front_wheel_only else "S90 studio model")]
+for obj in merged:
+    obj.data.calc_loop_triangles()
+print("Turn mesh triangles:", sum(len(obj.data.loop_triangles) for obj in merged))
 bpy.ops.export_scene.gltf(filepath=str(Path(export_args[0])),
                          export_format="GLB", use_selection=True, export_animations=False)
 if atlas_directory:

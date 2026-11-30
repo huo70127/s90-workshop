@@ -26,7 +26,7 @@
 #assembly-enter { grid-column: 1 / -1; justify-self: stretch; margin-top: 4px; }
 #paint-colour { grid-column: 1 / -1; margin-top: 3px; }
 .comparison.is-assembling { grid-template-columns: minmax(0, 1.9fr) minmax(275px, 1fr); }
-.is-assembling .detail-controls, .is-assembling .reference { display: none; }
+.is-assembling .detail-controls > :not(#paint-colour), .is-assembling .reference { display: none; }
 .is-assembling .detail-stage { aspect-ratio: 4 / 3; }
 .is-assembling canvas { touch-action: pan-y; cursor: grab; }
 .is-assembling canvas:active { cursor: grabbing; }
