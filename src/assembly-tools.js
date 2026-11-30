@@ -100,7 +100,7 @@ export function createOperationTools(car) {
       connector.position.copy(position)
       let direction = -1
       if (step.id === 'display') {
-        connector.position.add(new THREE.Vector3(.093, -.052, -.209))
+        connector.position.add(new THREE.Vector3(side * .104, -.048, -.209))
         direction = 1
       } else if (step.id === 'selector') {
         connector.position.add(new THREE.Vector3(.11, -.04, -.03))
@@ -117,8 +117,8 @@ export function createOperationTools(car) {
       latch.position.set(0, (operation === 'latch' ? .046 - progress * .021 : .046), plug.position.z)
       leadPositions.setXYZ(0, 0, 0, plug.position.z + direction * .030)
       leadPositions.setXYZ(1, 0, -.030, direction * .18)
-      leadPositions.setXYZ(2, -.035, -.059, direction * .22)
-      leadPositions.setXYZ(3, -.065, -.050, direction * .27)
+      leadPositions.setXYZ(2, -side * .035, -.059, direction * .22)
+      leadPositions.setXYZ(3, -side * .065, -.050, direction * .27)
       leadPositions.needsUpdate = true
     }
     if (!fasteners.visible) return

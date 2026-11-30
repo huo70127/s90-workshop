@@ -202,7 +202,8 @@ export function createBodyAssembly(car) {
     } else if (mode === 'rear') {
       eyeOffset.set(side * 1.84, .64, -2.76)
     } else if (mode === 'dashboard') {
-      eyeOffset.set(side * .43, .18, -.70)
+      const wiring = module.id === 'display' && state.operationIndex < module.operations.indexOf('place')
+      eyeOffset.set(side * (wiring ? .63 : .43), .18, wiring ? -.57 : -.70)
       fov = 42
     } else if (mode === 'console') {
       eyeOffset.set(side * .66, .60, -.42)
