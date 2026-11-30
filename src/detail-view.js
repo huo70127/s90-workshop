@@ -442,7 +442,7 @@ async function start() {
     const assembling = assembly.active
     if (assembling || lastAssembly) {
       positionLift()
-      if (!assemblyMoving || now - lastShadow > 230) {
+      if (!assembly.presenting && (!assemblyMoving || now - lastShadow > 230)) {
         renderer.shadowMap.needsUpdate = true
         lastShadow = now
       }

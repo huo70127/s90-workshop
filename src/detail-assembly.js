@@ -231,12 +231,12 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
     if (bolt >= 0) hotspot.setAttribute('aria-label', `${boltNames[bolt]} · ${phase === 4 ? '预紧' : '最终紧固'}`)
   }
 
-  function animate(duration, update, finish) {
+  function animate(duration, update, finish, useClock = false) {
     if (!motion) {
       update(1)
       finish()
     } else {
-      clip = { duration, update, finish, elapsed: 0 }
+      clip = { duration, update, finish, elapsed: 0, started: useClock ? performance.now() : null }
       updateControls()
     }
     refresh()
@@ -324,7 +324,7 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
     }
     if (presenting || !work()) updateToggles()
     renderControls()
-    if (presenting) animate(1120, value => { reveal = value }, updateControls)
+    if (presenting) animate(1120, value => { reveal = value }, updateControls, true)
   }
 
   function advanceOperation() {
@@ -451,7 +451,10 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
       } else if (op === 'light-finale') {
         nextAction = () => {
           audio('tighten')
-          animate(1550, value => { lampPower = value }, advanceOperation)
+          const daylight = .38
+          animate(480, value => { lampPower = daylight * value }, () => {
+            animate(850, value => { lampPower = mix(daylight, 1, value) }, advanceOperation, true)
+          }, true)
         }
       } else if (op === 'plug' || op === 'latch' || op === 'seal') {
         nextAction = () => {
@@ -626,7 +629,7 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
     const delta = Math.min(100, now - (lastFrame ?? now - 16))
     lastFrame = now
     if (clip) {
-      clip.elapsed += delta
+      clip.elapsed = clip.started === null ? clip.elapsed + delta : Math.max(0, now - clip.started)
       const p = motion ? Math.min(1, clip.elapsed / clip.duration) : 1
       clip.update(p * p * (3 - 2 * p))
       if (p === 1) {
@@ -726,6 +729,7 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
   return {
     begin, frame, positionHotspot,
     get active() { return active },
+    get presenting() { return active && bodyStage && work()?.id === 'lighting-finale' && Boolean(clip) },
     stop() {
       failed = true
       clip = null
