@@ -370,6 +370,7 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
 
   function renderControls() {
     inputs.replaceChildren()
+    refresh()
     if (bodyStage) return renderBodyControls()
     sourceLink.hidden = true
     exit.textContent = '返回车身'
