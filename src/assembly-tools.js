@@ -55,15 +55,25 @@ export function createOperationTools(car) {
   const pieces = Array.from({ length: 5 }, () => {
     const target = new THREE.Group()
     const bolt = new THREE.Group()
+    const clip = new THREE.Group()
     solid(target, new THREE.TorusGeometry(.028, .004, 6, 18).rotateX(Math.PI / 2), green)
     solid(bolt, new THREE.CylinderGeometry(.011, .011, .039, 10), steel)
     solid(bolt, new THREE.CylinderGeometry(.020, .020, .013, 6), steel, 0, .021, 0)
     solid(bolt, new THREE.BoxGeometry(.012, .002, .006), blue, .008, .029, 0)
-    target.add(bolt)
+    solid(clip, new RoundedBoxGeometry(.042, .012, .032, 1, .004), blue)
+    for (const side of [-1, 1]) {
+      const leg = solid(clip, new THREE.BoxGeometry(.008, .030, .016), blue, side * .009, -.016, 0)
+      leg.rotation.z = side * .18
+    }
+    target.add(bolt, clip)
     fasteners.add(target)
-    return { target, bolt }
+    return { target, bolt, clip }
   })
   car.add(fasteners)
+
+  const guide = new THREE.Group()
+  solid(guide, new THREE.TorusGeometry(.031, .007, 6, 16, Math.PI * 1.45), green, 0, 0, 0).rotation.z = .6
+  car.add(guide)
 
   const connector = new THREE.Group()
   solid(connector, new RoundedBoxGeometry(.072, .045, .049, 1, .006), rubber)
@@ -89,6 +99,13 @@ export function createOperationTools(car) {
   function place(frame) {
     const { step, operation, position, side, done, progress, points } = frame
     fasteners.visible = points.length > 0
+    guide.visible = operation === 'hook' || operation === 'hinge' || operation === 'snap'
+    if (guide.visible) {
+      guide.position.copy(position)
+      guide.position.z += operation === 'hinge' ? .41 : .19
+      guide.position.y -= .08
+      guide.scale.setScalar(1 - .40 * progress)
+    }
     connector.visible = operation === 'plug' || operation === 'latch'
     seal.visible = operation === 'seal'
     if (seal.visible) {
@@ -127,18 +144,23 @@ export function createOperationTools(car) {
     if (wheel || step.id.includes('-door-')) normal = new THREE.Vector3(side, 0, 0)
     else if (step.id === 'display') normal = new THREE.Vector3(0, 0, -1)
     else if (step.id === 'grille' || step.id === 'badge') normal = new THREE.Vector3(0, 0, 1)
-    else if (step.id === 'undertray' || step.id === 'exhaust') normal = new THREE.Vector3(0, -1, 0)
-    for (const [i, { target, bolt }] of pieces.entries()) {
+    else if (step.id === 'powertrain') normal = new THREE.Vector3(-1, 0, 0)
+    else if (step.id === 'undertray' || step.id === 'exhaust' || step.id === 'rear-suspension') {
+      normal = new THREE.Vector3(0, -1, 0)
+    }
+    for (const [i, { target, bolt, clip }] of pieces.entries()) {
       target.visible = i < points.length
       if (!target.visible) continue
       target.position.copy(points[i])
       target.quaternion.setFromUnitVectors(up, normal)
-      const tightened = done.includes(i) ? 1 : frame.current === i ? progress : 0
+      const tightened = done.includes(i) ? 1 : frame.current === i || frame.current === 'all' ? progress : 0
       const insertion = operation.endsWith('-start') ? tightened * .56
         : operation === 'wheel' || step.id === 'undertray' ? .56 + tightened * .44 : tightened
+      clip.visible = operation === 'clip'
+      clip.position.y = .042 * (1 - tightened)
+      bolt.visible = !clip.visible
       bolt.position.y = .059 * (1 - insertion)
-      bolt.rotation.y = operation === 'clip' ? 0 : insertion * Math.PI * 4.5
-      bolt.children.forEach(mesh => { mesh.material = operation === 'clip' ? blue : steel })
+      bolt.rotation.y = insertion * Math.PI * 4.5
     }
   }
 

@@ -131,7 +131,7 @@ export function createFrontSubframe(scene, car) {
       target.y += .10
     }
     const distance = overview ? 3.45 : activeBolt >= 0 ? 1.90 : 2.68
-    const elevation = overview ? .53 : activeBolt >= 0 ? -.28 : .04
+    const elevation = overview ? .66 : activeBolt >= 0 ? -.31 : -.12
     eye.set(target.x - Math.cos(yaw) * distance, target.y + elevation, target.z + Math.sin(yaw) * distance)
     return { eye, target, fov: overview ? 36 : 40 }
   }
@@ -148,6 +148,12 @@ export function createFrontSubframe(scene, car) {
 
   return {
     place, attach, reset, view, projectBolt,
+    loadPowertrain(powertrain) {
+      axle.add(powertrain)
+      powertrain.position.set(0, .21 / scale, 0)
+      powertrain.scale.setScalar(1 / scale)
+      powertrain.visible = true
+    },
     seatHeight: () => (fixture.getWorldPosition(installed).y - seatGap) / scale
   }
 }

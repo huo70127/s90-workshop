@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { assemblies } from './assembly.js'
-import { bodySteps, fixtureOrder } from './assembly-process.js'
+import { bodySteps, fixtureOrder, wheelOperation } from './assembly-process.js'
 import { createBodyAssembly } from './body-assembly.js'
 import { createFrontSubframe } from './front-subframe.js'
 import { playSound } from './sound.js'
@@ -8,7 +8,7 @@ import { playSound } from './sound.js'
 const { phases, bolts: boltNames } = assemblies[0]
 const mix = THREE.MathUtils.lerp
 const freshState = () => ({
-  phase: 0, height: 1.25, pitch: -6, offset: .17, push: 0,
+  phase: 0, height: 1.48, pitch: -6, offset: .17, push: 0,
   loaded: 0, withdrawn: 0, bolts: [0, 0, 0, 0], complete: false
 })
 const freshOperation = (operationIndex = 0) => ({
@@ -20,16 +20,40 @@ const operationHints = {
   place: '沿导向移动零件。让安装面贴合后再进入下一步。',
   screw: '点按高亮固定点。观察紧固件进入安装面。固定点为示意。',
   'screw-start': '托稳护板。先把螺栓带进螺纹，留一点调整余量，再紧固。',
-  clip: '依次压入卡扣，确认两处都已贴合。',
+  clip: '压入高亮卡扣，确认各处都已贴合。',
+  hook: '先让挂钩扣住支点，再放低组件。',
+  snap: '垂直压入，让卡舌扣住安装面。',
+  hinge: '把门侧、车身侧的铰链合拢，确认转轴对齐。',
   plug: '对着插座送入插头，给线束留下可操作的空间。',
   latch: '推动锁扣，确认插头已经锁到位。',
   seal: '沿玻璃开口铺一道连续的示意密封线。',
-  marriage: '车身升到合装高度。这个工位用前副车架演示承托、定位和紧固。',
-  'wheel-start': '轮毂已经贴合。先逐个带入轮栓，让所有螺栓都吃上螺纹。',
-  wheel: '跟着高亮按交叉顺序紧固，让轮圈均匀贴合。',
+  marriage: '发动机与变速箱随前副车架从下方合装。压低托台，先让总成越过车头横梁。',
+  'wheel-start': '轮圈已经贴合。一键带入五颗轮栓，为最终紧固留出余量。',
+  wheel: '按一次，逐颗演示交叉紧固，让轮圈均匀贴合。',
+  'hood-release': '先解除机盖锁，观察前缘弹起。',
+  'hood-open': '掀起机盖，从车头上方看完整机舱。',
+  'hood-close': '降下机盖，确认前缘贴合。',
+  'coolant-connect': '把散热器软管接到机舱接口，观察接头落座。',
+  'harness-connect': '接上动力总成的线束插头。',
+  'oil-open': '找到发动机上方的机油口，旋开盖子。',
+  'oil-fill': '观察琥珀色机油进入发动机。滑块表示模拟加注进度。',
+  'oil-close': '装回机油口盖。',
+  'coolant-open': '找到冷却液膨胀壶，旋开壶盖。',
+  'coolant-fill': '加注到模拟目标，观察膨胀壶中的液面升高。',
+  'coolant-close': '装回膨胀壶盖，准备检查。',
+  'fluid-check': '确认两个盖子已归位，并查看膨胀壶的模拟液面。',
   power: '所有装配工位完成后再通电，检查两侧日行灯。',
   verify: '观察当前部件的就位状态，再确认检查。',
 }
+
+const stationActions = {
+  hook: ['挂入支点', 430], snap: ['压入卡舌', 280], hinge: ['合拢铰链', 430],
+  'hood-release': ['解锁机盖', 260], 'hood-open': ['抬起机盖', 680], 'hood-close': ['关闭机盖', 680],
+  'coolant-connect': ['接上冷却软管', 470], 'harness-connect': ['接上动力线束', 420],
+  'oil-open': ['旋开机油盖', 420], 'oil-close': ['旋紧机油盖', 420],
+  'coolant-open': ['旋开冷却液壶盖', 420], 'coolant-close': ['旋紧壶盖', 420],
+}
+const isFill = operation => operation === 'oil-fill' || operation === 'coolant-fill'
 
 export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, flatten, reducedMotion }) {
   const byId = id => document.getElementById(id)
@@ -60,6 +84,8 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
   const nextEye = new THREE.Vector3()
   const nextTarget = new THREE.Vector3()
   const projected = new THREE.Vector3()
+  const orbitArm = new THREE.Vector3()
+  const orbitAxis = new THREE.Vector3()
   const body = createBodyAssembly(car)
   let state = freshState()
   let rig
@@ -79,10 +105,12 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
   let reversed = false
   let yaw = 1.05
   let yawTarget = yaw
+  let elevation = 0
+  let elevationTarget = 0
   let drag = null
   let nextAction
 
-  const setupReady = () => state.height >= 1.66 && state.height <= 1.90 && Math.abs(state.pitch) <= 2
+  const setupReady = () => state.height >= 1.20 && state.height <= 1.37 && Math.abs(state.pitch) <= 2
   const boltTarget = () => state.phase === 4 ? 1 : 2
   const currentBolt = () => state.phase === 4 || state.phase === 5
     ? state.bolts.findIndex(value => value < boltTarget()) : -1
@@ -90,7 +118,7 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
   const work = () => bodySteps[bodyIndex]
   const operation = () => work()?.operations[operationState.operationIndex]
   const partReady = () => operationState.travel >= .94
-  const nextFixture = () => fixtureOrder(operation()).find(index => !operationState.fixed.includes(index))
+  const nextFixture = () => fixtureOrder(operation(), work()?.id).find(index => !operationState.fixed.includes(index))
 
   function updateToggles() {
     motionToggle.setAttribute('aria-pressed', String(motion))
@@ -121,12 +149,19 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
         label = '确认就位'
         allowed = partReady()
         message = busy ? '正在落座。' : allowed ? '安装面已对齐。' : '部件尚未贴合。'
-      } else if (fixtureOrder(op).length) {
-        message = `已完成 ${operationState.fixed.length} / ${fixtureOrder(op).length}`
+      } else if (isFill(op)) {
+        label = '确认加注'
+        allowed = operationState.travel >= .98
+        message = allowed ? '已达到模拟目标。' : '继续加注，观察进度。'
+      } else if (wheelOperation(op)) {
+        label = op === 'wheel-start' ? '放入五颗轮栓' : '交叉旋紧五颗轮栓'
+        message = busy ? '正在操作五颗轮栓。' : ''
+      } else if (fixtureOrder(op, part.id).length) {
+        message = `已完成 ${operationState.fixed.length} / ${fixtureOrder(op, part.id).length}`
       } else {
-        label = {
+        label = stationActions[op]?.[0] ?? {
           receive: '接收车身', plug: '插合插头', latch: '压下锁扣', seal: '铺设密封线',
-          marriage: '进入合装工位', power: '接通并试灯', verify: '确认检查',
+          marriage: '进入合装工位', power: '接通并试灯', verify: '确认检查', 'fluid-check': '确认盖口与液面',
         }[op]
         message = busy ? '操作中。' : op === 'verify' && part.id === 'screen-test' ? '中控屏已通电。'
           : op === 'verify' && part.id === 'electrical-test' ? '左右日行灯已点亮。' : ''
@@ -237,7 +272,7 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
     if (failed || clip || index < 0 || index !== currentBolt()) return
     const before = state.bolts[index]
     const end = boltTarget()
-    audio(end === 2 ? 'finalTighten' : 'place')
+    audio(end === 2 ? 'finalTighten' : 'tighten')
     animate(end === 2 ? 690 : 560, t => { state.bolts[index] = mix(before, end, t) }, () => {
       if (state.bolts.every(value => value >= end)) setPhase(state.phase + 1)
       else updateControls()
@@ -246,12 +281,14 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
 
   function reset() {
     rig.reset()
+    body.resetPowertrain()
     state = freshState()
     bodyIndex = 0
     operationState = freshOperation()
     lampPower = 0
     bodyStage = true
     bodyBlend = 1
+    elevationTarget = 0
     updateToggles()
     renderControls()
     refresh()
@@ -260,6 +297,7 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
   function advanceStation() {
     bodyIndex++
     operationState = freshOperation()
+    elevationTarget = 0
     renderControls()
   }
 
@@ -273,7 +311,7 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
   }
 
   function fixPoint(index) {
-    if (failed || clip || index === undefined || index !== nextFixture()) return
+    if (failed || clip || wheelOperation(operation()) || index === undefined || index !== nextFixture()) return
     operationState.activePoint = index
     const op = operation()
     if (op === 'clip') audio('place')
@@ -288,25 +326,45 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
   }
 
   function renderFixtures(op) {
-    const positions = [...fixtureOrder(op)].sort((a, b) => a - b)
+    const positions = fixtureOrder(op, work().id)
     const controls = document.createElement('div')
-    const wheel = op === 'wheel' || op === 'wheel-start'
     controls.className = 'assembly-bolts'
     for (const index of positions) {
       const button = document.createElement('button')
       button.type = 'button'
       button.dataset.fixture = index
-      button.dataset.label = wheel ? `轮栓 ${index + 1}` : `${op === 'clip' ? '卡扣' : '固定点'} ${index + 1}`
+      button.dataset.label = work().id.includes('-door-') ? ['下铰链', '上铰链'][index]
+        : `${op === 'clip' ? '卡扣' : '固定点'} ${index + 1}`
       button.addEventListener('click', () => fixPoint(index))
       controls.append(button)
     }
     inputs.append(controls)
   }
 
+  function fastenWheel() {
+    const op = operation()
+    const order = fixtureOrder(op)
+    const finishing = op === 'wheel'
+    audio(finishing ? 'finalTighten' : 'tighten')
+    animate(finishing ? 1230 : 460, progress => {
+      if (finishing) {
+        const cursor = Math.min(order.length - 1, Math.floor(progress * order.length))
+        operationState.fixed = order.slice(0, cursor)
+        operationState.activePoint = order[cursor]
+        operationState.actionProgress = progress * order.length - cursor
+      } else {
+        operationState.activePoint = 'all'
+        operationState.actionProgress = progress
+      }
+    }, advanceOperation)
+  }
+
   function joinChassis() {
+    rig.loadPowertrain(body.powertrain)
     bodyStage = false
     reversed = false
     yawTarget = 1.05
+    elevationTarget = 0
     updateToggles()
     renderControls()
     animate(760, p => { bodyBlend = 1 - p }, updateControls)
@@ -329,7 +387,7 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
     nextAction = null
     if (!part) {
       guide.textContent = '可查看反侧或返回整车。'
-      inputs.innerHTML = '<ul class="assembly-checklist"><li>前副车架已紧固</li><li>车轮已交叉紧固</li><li>日行灯与中控屏已通过通电检查</li></ul>'
+      inputs.innerHTML = '<ul class="assembly-checklist"><li>发动机、变速箱和底盘已合装</li><li>车轮已交叉紧固</li><li>机油与冷却液模拟加注完成</li><li>日行灯与中控屏已通过通电检查</li></ul>'
       nextAction = reset
     } else {
       guide.textContent = operationHints[op]
@@ -338,8 +396,15 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
       if (part.id === 'selector' && op === 'place') guide.textContent = '把换挡选择器对准中控台底座。固定并接牢插头后，再装饰板。'
       if (part.id.startsWith('seat-') && op === 'place') guide.textContent = '从门洞送入前座，把座椅导轨对准地板上的固定位置。'
       if (part.id === 'screen-test') guide.textContent = '确认中控屏显示正常。'
-      if (fixtureOrder(op).length) {
+      if (part.id === 'powertrain' && op === 'place') guide.textContent = '发动机由支架托住，把变速箱沿钟形壳轴线送入，再固定连接面。'
+      if (wheelOperation(op)) {
+        nextAction = fastenWheel
+      } else if (fixtureOrder(op, part.id).length) {
         renderFixtures(op)
+      } else if (isFill(op)) {
+        dial('travel', '加注进度', 0, 1, .01, value => `${Math.round(value * 100)}%`,
+          '模拟刻度', operationState)
+        nextAction = () => { if (operationState.travel >= .98) advanceOperation() }
       } else if (op === 'place') {
         dial('travel', '送入行程', 0, 1, .01, value => `${Math.round(value * 100)}%`,
           '贴合后确认就位', operationState)
@@ -361,6 +426,11 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
           audio('place')
           animate(op === 'seal' ? 650 : 390, value => { operationState.actionProgress = value }, advanceOperation)
         }
+      } else if (stationActions[op]) {
+        nextAction = () => {
+          if (op !== 'hood-open') audio('place')
+          animate(stationActions[op][1], value => { operationState.actionProgress = value }, advanceOperation)
+        }
       } else {
         nextAction = advanceOperation
       }
@@ -376,8 +446,8 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
     exit.textContent = '返回车身'
     const { phase, complete } = state
     const [name, hint] = phases[phase]
-    step.textContent = complete ? '前副车架检查通过' : name
-    progress.textContent = `前副车架 · ${phase + 1} / ${phases.length}`
+    step.textContent = complete ? '动力与前副车架合装通过' : name
+    progress.textContent = `动力与前副车架 · ${phase + 1} / ${phases.length}`
     guide.textContent = complete ? '切到反侧检查，或继续底部装配。' : hint
     panel.dataset.operation = complete ? 'subframe-check' : `subframe-${phase}`
     panel.dataset.action = ''
@@ -398,7 +468,7 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
         animate(640, p => { state.loaded = p }, () => setPhase(1))
       }
     } else if (phase === 1) {
-      dial('height', '托台升降', 1.16, 2.02, .01, value => `${Math.round(value * 100)} 格`, '目标 166–190 格（模拟刻度）')
+      dial('height', '托台升降', 1.16, 2.02, .01, value => `${Math.round(value * 100)} 格`, '目标 120–137 格（模拟刻度）')
       dial('pitch', '前后倾角', -12, 12, 1, value => `${value}°`, '目标 −2° 至 +2°')
       nextAction = () => { if (setupReady()) setPhase(2) }
     } else if (phase === 2) {
@@ -504,13 +574,14 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
   })
   canvas.addEventListener('pointerdown', event => {
     if (!active || failed || clip || event.button !== 0 || drag) return
-    drag = { id: event.pointerId, start: event.clientX, yaw: yawTarget }
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, yaw: yawTarget, elevation: elevationTarget }
     canvas.setPointerCapture(event.pointerId)
   })
   canvas.addEventListener('pointermove', event => {
     if (drag?.id !== event.pointerId) return
     const base = reversed ? -1.12 : 1.05
-    yawTarget = THREE.MathUtils.clamp(drag.yaw + (event.clientX - drag.start) * .004, base - .30, base + .30)
+    yawTarget = THREE.MathUtils.clamp(drag.yaw + (event.clientX - drag.x) * .004, base - .36, base + .36)
+    elevationTarget = THREE.MathUtils.clamp(drag.elevation + (event.clientY - drag.y) * .004, -.32, .38)
     refresh()
   })
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
@@ -534,6 +605,7 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
     }
     const smoothing = motion ? 1 - Math.exp(-delta / 65) : 1
     yaw = Math.abs(yaw - yawTarget) < .007 ? yawTarget : mix(yaw, yawTarget, smoothing)
+    elevation = Math.abs(elevation - elevationTarget) < .007 ? elevationTarget : mix(elevation, elevationTarget, smoothing)
     const liftProgress = opening * (1 - bodyBlend)
     cradle.position.y = mix(displayHeight, .99, liftProgress)
     const bolt = currentBolt()
@@ -554,6 +626,12 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
       nextTarget.lerp(bodyView.target, bodyBlend)
       workFov = mix(workFov, bodyView.fov, bodyBlend)
     }
+    if (elevation !== 0) {
+      orbitArm.subVectors(nextEye, nextTarget)
+      orbitAxis.crossVectors(orbitArm, THREE.Object3D.DEFAULT_UP).normalize()
+      nextEye.copy(nextTarget).add(orbitArm.applyAxisAngle(orbitAxis, elevation))
+      nextEye.y = Math.max(.075, nextEye.y)
+    }
     nextEye.lerp(displayEye, 1 - opening)
     nextTarget.lerp(displayTarget, 1 - opening)
     const nextFov = mix(displayFov, workFov, opening)
@@ -569,7 +647,8 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
       camera.fov = fov
       camera.updateProjectionMatrix()
     }
-    return Boolean(clip) || (moving && opening === 1) || Math.abs(yaw - yawTarget) > .007
+    return Boolean(clip) || (moving && opening === 1) || Math.abs(yaw - yawTarget) > .007 ||
+      Math.abs(elevation - elevationTarget) > .007
   }
 
   function positionHotspot() {
@@ -578,6 +657,10 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
       return
     }
     if (bodyStage) {
+      if (wheelOperation(operation())) {
+        hotspot.hidden = true
+        return
+      }
       const index = nextFixture()
       if (index === undefined || !body.projectFixture(bodyIndex, operation(), index, camera, projected)) {
         hotspot.hidden = true
