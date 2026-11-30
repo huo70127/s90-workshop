@@ -66,9 +66,10 @@ def assembly_part(obj):
         return "headlamp", True
     if "Taillights" in collections:
         return "taillamp", True
-    if name.startswith(("Door Front", "FrontDoorGlass", "MIrror", "MirrorTurnsignal")):
+    # The donor's two door cards are unnamed planes with distinct upholstery materials.
+    if name == "Plane.057" or name.startswith(("Door Front", "FrontDoorGlass", "MIrror", "MirrorTurnsignal")):
         return "front-door", True
-    if name.startswith(("Door Rear", "RearDoorGlass")):
+    if name == "Plane.027" or name.startswith(("Door Rear", "RearDoorGlass")):
         return "rear-door", True
     if name.startswith(("Tire ", "Rim ")):
         return "wheel-" + name[-2:].lower(), False
