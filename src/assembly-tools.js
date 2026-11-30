@@ -33,6 +33,23 @@ export function createHarness(car) {
   return harness
 }
 
+export function createFasciaStand(car) {
+  const stand = new THREE.Group()
+  const frame = new THREE.MeshStandardMaterial({ color: 0x454a42, metalness: .55, roughness: .5 })
+  const post = new RoundedBoxGeometry(.045, .49, .045, 1, .005)
+  const foot = new RoundedBoxGeometry(.14, .046, .31, 1, .006)
+  const pad = new RoundedBoxGeometry(.15, .07, .16, 1, .016)
+  stand.position.z = 2.68
+  for (const x of [-.58, .58]) {
+    solid(stand, post, frame, x, .019)
+    solid(stand, foot, frame, x, -.237)
+    solid(stand, pad, rubber, x, .279)
+  }
+  solid(stand, new RoundedBoxGeometry(1.20, .048, .046, 1, .005), frame, 0, -.105)
+  car.add(stand)
+  return stand
+}
+
 export function createOperationTools(car) {
   const fasteners = new THREE.Group()
   const pieces = Array.from({ length: 5 }, () => {

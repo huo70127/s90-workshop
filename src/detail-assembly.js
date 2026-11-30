@@ -333,7 +333,7 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
       nextAction = reset
     } else {
       guide.textContent = operationHints[op]
-      if (part.id === 'grille' && op === 'place') guide.textContent = '先把格栅装进离车的保险杠，再将这套总成上车。'
+      if (part.id === 'grille' && op === 'place') guide.textContent = '先把格栅装进支架上的保险杠，再将这套总成上车。'
       if (part.id === 'display' && op === 'plug') guide.textContent = '趁屏幕后方留有空间，先连好插头，再将屏幕送入仪表台。'
       if (part.id === 'selector' && op === 'place') guide.textContent = '把换挡选择器对准中控台底座。固定并接牢插头后，再装饰板。'
       if (part.id.startsWith('seat-') && op === 'place') guide.textContent = '从门洞送入前座，把座椅导轨对准地板上的固定位置。'

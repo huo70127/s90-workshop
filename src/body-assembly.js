@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 import { bodySteps, fixtureOrder, paintedPanels } from './assembly-process.js'
-import { createHarness, createOperationTools } from './assembly-tools.js'
+import { createFasciaStand, createHarness, createOperationTools } from './assembly-tools.js'
 
 function addFrontRails(car) {
   const steel = new THREE.MeshStandardMaterial({ color: 0xa3aaad, metalness: .48, roughness: .43 })
@@ -48,6 +48,7 @@ function mountPoints(module, operation) {
 export function createBodyAssembly(car) {
   addFrontRails(car)
   const harness = createHarness(car)
+  const fasciaStand = createFasciaStand(car)
   const tools = createOperationTools(car)
   const getPart = id => {
     const mesh = id === 'harness' ? harness : car.getObjectByName(`Workshop-part-${id}`)
@@ -136,6 +137,7 @@ export function createBodyAssembly(car) {
     const operation = working ? selected?.operations[state.operationIndex] : null
     const distance = placement(selected ?? { operations: [] }, state)
     const carrier = working ? fasciaOffset(selected, distance) : 0
+    fasciaStand.visible = working && fasciaIds.has(selected?.id)
     for (const [number, module] of modules.entries()) {
       if (!module.mesh) continue
       const current = working && number === index
