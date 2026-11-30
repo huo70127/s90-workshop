@@ -6,14 +6,14 @@
   <meta name="theme-color" content="#252821">
   <title>S90 车身装配 · S90 工艺工坊</title>
   <link rel="icon" href="data:,">
-  <script type="module" crossorigin src="../../assets/detail-F0iTxy5i.js"></script>
+  <script type="module" crossorigin src="../../assets/detail-BF6d4RFK.js"></script>
   <link rel="modulepreload" crossorigin href="../../assets/modulepreload-polyfill-P2Xu9kJm.js">
   <link rel="modulepreload" crossorigin href="../../assets/studio-small-03-C6TraO3y.js">
   <link rel="modulepreload" crossorigin href="../../assets/RoundedBoxGeometry-SHVnRAqt.js">
   <link rel="modulepreload" crossorigin href="../../assets/meshopt_decoder.module-BcYw4rRR.js">
   <link rel="modulepreload" crossorigin href="../../assets/scene-DQvDVeZj.js">
   <link rel="modulepreload" crossorigin href="../../assets/sound-kG1NhStS.js">
-  <link rel="stylesheet" crossorigin href="../../assets/detail-DMx9p_R6.css">
+  <link rel="stylesheet" crossorigin href="../../assets/detail-DALd0QOk.css">
   <link rel="stylesheet" crossorigin href="../../assets/car-viewer-CoOxRT3O.css">
 </head>
 <body>
@@ -46,17 +46,18 @@
           <button id="lift" type="button" aria-pressed="false" disabled>掀起车身</button>
           <output id="readout"></output>
           <button id="lamp-toggle" type="button" aria-label="台灯" aria-pressed="true" disabled>台灯开</button>
-          <button id="assembly-enter" type="button" disabled>从白车身开始装配</button>
+          <button id="assembly-enter" type="button" disabled>开始总装</button>
         </div>
       </section>
 
       <section id="assembly-panel" class="viewer" aria-labelledby="assembly-step" hidden>
         <div class="assembly-overview">
-          <span>模拟工序</span>
+          <span>简化工艺模拟</span>
           <span id="assembly-progress"></span>
         </div>
         <h2 id="assembly-step" tabindex="-1"></h2>
         <p id="assembly-guide"></p>
+        <a id="assembly-source" target="_blank" rel="noopener noreferrer" hidden></a>
         <div id="assembly-inputs"></div>
         <p id="assembly-feedback" role="status"></p>
         <button id="assembly-action" type="button"></button>
