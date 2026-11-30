@@ -24,6 +24,7 @@ export_args = sys.argv[sys.argv.index("--") + 1:]
 front_wheel_only = "--front-wheel" in export_args
 detail = "--detail" in export_args
 CLOSE_UP_PANELS = {"Hood", "Fender Front", "Door Front", "Door Rear", "Bumper Front"}
+REFINED_CURVES = {"Hood", "Fender Front"}
 PANEL_RETURNS = {"Bumper Front", "Door Front", "Door Rear", "Fender Front"}
 CLOSE_UP_PARTS = {"Emblem Grille", "Foglight Glass", "Foglight Reflector", "Foglight Shell", "Wheelhub FL",
                   "Studio diagonal grille"}
@@ -124,6 +125,7 @@ if detail:
         "lower_intake": make_material("Lower intake", 0x171b1d, .12, .61),
         "lower_slats": make_material("Lower grille slats", 0x4b5357, .28, .40),
         "lower_lip": make_material("Lower bumper chrome", 0xc9cac7, .86, .23),
+        "front_paint": make_material("Front body paint", 0x10293d, .49, .31, coat=.43),
         "brake_atlas": make_material("Front rotor", 0xFFFFFF, .89, .31),
         "caliper": make_material("Cast caliper", 0x8D8C83, .72, .41),
     })
@@ -150,6 +152,8 @@ def material_key(obj, prior):
         for key in ("panel_return", "lower_slats", "lower_lip"):
             if prior == materials[key]:
                 return key
+        if obj.name in REFINED_CURVES and name == "car paint":
+            return "front_paint"
         if obj.name == "LowerGrille":
             return "lower_intake"
         if name in CABIN_MATERIALS:
@@ -198,6 +202,8 @@ def material_key(obj, prior):
 
 def budget(obj):
     if detail:
+        if obj.name in REFINED_CURVES:
+            return 52000
         if obj.name in CLOSE_UP_PANELS:
             return 34500
         if obj.name == "Grille":
@@ -394,7 +400,9 @@ for source in source_objects:
         source.data.materials.append(materials["panel_return"])
     for mod in source.modifiers:
         if mod.type == "SUBSURF":
-            if detail and (source.name in CLOSE_UP_PANELS or source.name in {"Grille", "Glass Headlight"}):
+            if detail and source.name in REFINED_CURVES:
+                mod.levels = 3
+            elif detail and (source.name in CLOSE_UP_PANELS or source.name in {"Grille", "Glass Headlight"}):
                 mod.levels = 2
             else:
                 mod.levels = min(mod.levels, 2 if paint_shell else 1)

@@ -13,6 +13,7 @@ import './detail-view.css'
 const stage = document.querySelector('#detail-stage')
 const status = document.querySelector('#detail-status')
 const quality = document.querySelector('#quality')
+const paintColour = document.querySelector('#paint-colour')
 const lift = document.querySelector('#lift')
 const lampToggle = document.querySelector('#lamp-toggle')
 const readout = document.querySelector('#readout')
@@ -47,11 +48,11 @@ function studioReflections(renderer, lampRig) {
   const capturePoint = new THREE.Vector3(0, .95, 0)
   const panels = [
     // Long reflectors cover the hood and both doors at the reference camera angle.
-    { position: [4.35, 3.67, 5.6], size: [13, .24], color: 0xf1f5fa, intensity: 7.8, yaw: Math.PI, spill: .12 },
-    { position: [3.9, 1.22, 5.8], size: [12.6, .95], color: 0xdde5ec, intensity: 1.28, yaw: Math.PI },
-    { position: [2.05, .15, 5.45], size: [13, .85], color: 0xe2e6e8, intensity: 1.55, yaw: Math.PI },
+    { position: [4.35, 3.67, 5.6], size: [13, .17], color: 0xf2f6fa, intensity: 9.0, yaw: Math.PI, spill: .08 },
+    { position: [3.9, 1.22, 5.8], size: [12.6, .57], color: 0xdde5ec, intensity: .82, yaw: Math.PI },
+    { position: [2.05, .15, 5.45], size: [13, .61], color: 0xe2e6e8, intensity: 1.40, yaw: Math.PI },
     { position: [-6.0, .97, -5.0], size: [5.3, 2.1], color: 0xf6eee5, intensity: 5.25, yaw: .72 },
-    { position: [1.8, 4.6, -2.6], size: [5.2, .37], color: 0xffcd97, intensity: 4.0, yaw: -.35, spill: .38 },
+    { position: [1.8, 4.6, -2.6], size: [5.2, .23], color: 0xffcd97, intensity: 4.0, yaw: -.35, spill: .38 },
   ]
   const softboxes = panels.map(({ position, size, color, intensity, yaw, roll = 0 }) => {
     const material = new THREE.MeshBasicMaterial({
@@ -66,8 +67,8 @@ function studioReflections(renderer, lampRig) {
   })
   // Curved studio strips picked from the hood's reflected directions at the comparison camera.
   const strips = [
-    { path: [[2.93, 1.57, -7.28], [3.29, 1.39, -7.15], [3.65, 1.11, -7.02], [4.02, 1.23, -6.81], [4.33, 1.62, -6.56]], color: 0xffd7ad, intensity: 3.75, radius: .020 },
-    { path: [[2.76, 3.33, -6.77], [3.29, 2.91, -6.67], [3.75, 2.48, -6.60], [4.13, 2.45, -6.42]], color: 0xe8f3fc, intensity: 4.4, radius: .029 },
+    { path: [[2.93, 1.50, -7.28], [3.30, 1.34, -7.15], [3.65, 1.22, -7.02], [4.02, 1.30, -6.81], [4.33, 1.54, -6.56]], color: 0xffd7ad, intensity: 3.65, radius: .023 },
+    { path: [[2.76, 3.31, -6.77], [3.29, 2.91, -6.67], [3.75, 2.52, -6.60], [4.26, 2.33, -6.39]], color: 0xeaf4fc, intensity: 4.35, radius: .026 },
   ]
   for (const { path, color, intensity, radius } of strips) {
     const rail = new THREE.CatmullRomCurve3(path.map(point => new THREE.Vector3(...point)))
@@ -77,7 +78,11 @@ function studioReflections(renderer, lampRig) {
     room.add(strip)
   }
   const generator = new THREE.PMREMGenerator(renderer)
-  const unlit = generator.fromScene(room, .008, .1, 24, { position: capturePoint })
+  const captureOptions = {
+    position: capturePoint,
+    size: renderer.capabilities.maxTextureSize >= 2048 ? 512 : 256
+  }
+  const unlit = generator.fromScene(room, 0, .1, 24, captureOptions)
   // The long studio cards pick up a small part of the warm room spill when the lamp is on.
   panels.forEach(({ intensity, spill = 0 }, index) => {
     if (spill) softboxes[index].color.lerp(lampRig.bulbLight.color.clone().multiplyScalar(intensity * 1.16), spill)
@@ -97,7 +102,7 @@ function studioReflections(renderer, lampRig) {
   bounce.position.set(aim.x - .32, .011, aim.z + .12)
   bounce.rotation.x = -Math.PI / 2
   room.add(source, bounce)
-  const lit = generator.fromScene(room, .008, .1, 24, { position: capturePoint })
+  const lit = generator.fromScene(room, 0, .1, 24, captureOptions)
   generator.dispose()
   diffusion.dispose()
   for (const reflector of room.children) {
@@ -185,6 +190,7 @@ function makeLift(scene, cradle, refresh) {
 }
 
 function setCarFinish(car) {
+  const paintMaterials = new Set()
   car.traverse(part => {
     if (!part.isMesh) return
     const material = part.material
@@ -192,11 +198,10 @@ function setCarFinish(car) {
     part.receiveShadow = /upholstery|Dashboard trim|Console trim|Steering wheel|door trim/.test(material.name)
     switch (material.name) {
       case 'Workshop Midnight blue':
-        material.color.set(0x0d2d3d)
-        material.metalness = .60
-        material.roughness = .153
-        material.clearcoat = .98
-        material.clearcoatRoughness = .052
+      case 'Workshop Front body paint':
+      case 'Workshop Lower bumper return':
+      case 'Workshop Panel return':
+        paintMaterials.add(material)
         break
       case 'Workshop Polished steel':
         material.color.set(0xe1e2de)
@@ -244,6 +249,25 @@ function setCarFinish(car) {
         break
     }
   })
+  return colour => {
+    const white = colour === 'white'
+    for (const material of paintMaterials) {
+      switch (material.name) {
+        case 'Workshop Lower bumper return':
+          material.color.set(white ? 0xbfc3c5 : 0x102a39)
+          break
+        case 'Workshop Panel return':
+          material.color.set(white ? 0x818990 : 0x101c24)
+          break
+        default:
+          material.color.set(white ? 0xe5e8e9 : 0x0d2d3d)
+          material.metalness = white ? .13 : .58
+          material.roughness = white ? .185 : .126
+          material.clearcoat = .96
+          material.clearcoatRoughness = .030
+      }
+    }
+  }
 }
 
 function addDoorMouldings(cradle) {
@@ -450,7 +474,11 @@ async function start() {
   const car = vehicle.scene
   car.rotation.y = -Math.PI / 2
   car.position.set(0, -.175, .61)
-  setCarFinish(car)
+  const applyPaint = setCarFinish(car)
+  const options = new URLSearchParams(location.search)
+  const colour = options.get('paint') === 'white' ? 'white' : 'blue'
+  paintColour.querySelector(`input[value="${colour}"]`).checked = true
+  applyPaint(colour)
   cradle.add(car)
   addDoorMouldings(cradle)
   addVisibleRotorFace(cradle)
@@ -463,6 +491,10 @@ async function start() {
 
   quality.addEventListener('change', event => {
     selectedRatio = Number(event.target.value)
+    requestDraw()
+  })
+  paintColour.addEventListener('change', event => {
+    applyPaint(event.target.value)
     requestDraw()
   })
   lampToggle.addEventListener('click', () => {
@@ -495,16 +527,16 @@ async function start() {
     contextLost = true
     status.textContent = '3D 渲染已暂停，请刷新页面。'
     status.hidden = false
-    quality.disabled = lift.disabled = lampToggle.disabled = true
+    quality.disabled = paintColour.disabled = lift.disabled = lampToggle.disabled = true
     assembly.stop()
   })
   stage.prepend(canvas)
   ready = true
   status.hidden = true
-  quality.disabled = lift.disabled = lampToggle.disabled = false
+  quality.disabled = paintColour.disabled = lift.disabled = lampToggle.disabled = false
   document.querySelector('#assembly-enter').disabled = false
   new ResizeObserver(requestDraw).observe(stage)
-  if (new URLSearchParams(location.search).get('assembly') === '1') assembly.begin()
+  if (options.get('assembly') === '1') assembly.begin()
   requestDraw()
 }
 

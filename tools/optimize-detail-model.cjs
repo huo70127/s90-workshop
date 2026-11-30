@@ -13,20 +13,43 @@ async function optimize(input, output) {
     for (const primitive of mesh.listPrimitives()) {
       const material = primitive.getMaterial()
       const name = material.getName()
+      const curvedFront = name === 'Workshop Front body paint'
       let ratio = .47
       if (name === 'Workshop Midnight blue') ratio = .57
+      if (curvedFront) ratio = .50
       if (/Lamp internals|Daylight guide|Grille.*chrome|Front rotor|Cast caliper|upholstery|Dashboard|Steering wheel/.test(name)) ratio = .84
       if (/Lower grille slats|Lower bumper chrome/.test(name)) ratio = 1
       if (!material.getBaseColorTexture() && !material.getNormalTexture() && !material.getMetallicRoughnessTexture()) {
         primitive.setAttribute('TEXCOORD_0', null)
       }
-      simplifyPrimitive(primitive, { simplifier: MeshoptSimplifier, ratio, error: .0012 })
+      simplifyPrimitive(primitive, {
+        simplifier: MeshoptSimplifier, ratio, error: curvedFront ? .00032 : .0012, lockBorder: curvedFront
+      })
     }
   }
 
   await document.transform(prune(), meshopt({
-    encoder: MeshoptEncoder, level: 'high', quantizePosition: 16, quantizeNormal: 12
+    // High mode forces eight-bit octahedral normals, which show steps in narrow reflections.
+    encoder: MeshoptEncoder, level: 'medium', quantizePosition: 16, quantizeNormal: 12
   }))
+  const paintNormals = new Set()
+  const otherNormals = new Set()
+  for (const mesh of document.getRoot().listMeshes()) {
+    for (const primitive of mesh.listPrimitives()) {
+      const normal = primitive.getAttribute('NORMAL')
+      if (!normal) continue
+      const name = primitive.getMaterial().getName()
+      const needsPrecision = name === 'Workshop Midnight blue' || name === 'Workshop Front body paint'
+      const normals = needsPrecision ? paintNormals : otherNormals
+      normals.add(normal)
+    }
+  }
+  // Keep the higher precision where narrow body reflections need it.
+  for (const normal of otherNormals) {
+    const values = normal.getArray()
+    if (paintNormals.has(normal) || !(values instanceof Int16Array) || !normal.getNormalized()) continue
+    normal.setArray(Int8Array.from(values, value => Math.round(value * 127 / 32767)))
+  }
   await io.write(output, document)
 }
 
