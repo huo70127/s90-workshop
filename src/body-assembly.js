@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 
 import { bodySteps, fixtureOrder, paintedPanels } from './assembly-process.js'
 import { createFasciaStand, createHarness, createOperationTools } from './assembly-tools.js'
+import { createHeadlampFinale } from './headlamp-finale.js'
 import { coolantPort, createCoolingPack, createEngineBay, createPowertrain, createPowertrainStand,
   createRearSuspension, powertrainBench } from './powertrain.js'
 
@@ -37,7 +38,7 @@ function mountPoints(module, operation) {
   }
   let offsets
   if (id === 'display') offsets = [[-.118, -.10, -.035], [.118, -.10, -.035]]
-  else if (id === 'selector') offsets = [[-.087, -.055, 0], [.087, -.055, 0]]
+  else if (id === 'selector') offsets = [[-.077, .029, .028], [.077, .029, -.028]]
   else if (id.startsWith('seat-')) offsets = [[-.19, -.29, -.24], [.19, -.29, -.24], [-.19, -.29, .24], [.19, -.29, .24]]
   else if (id.includes('-door-')) offsets = [[0, -.12, .39], [0, .14, .39]]
   else if (id.includes('lamp-')) offsets = [[-.13, .065, -.06], [.13, .065, -.07], [0, .06, .16]]
@@ -64,8 +65,28 @@ export function createBodyAssembly(car) {
   powertrain.root.position.set(...powertrainBench)
   const coolingPack = createCoolingPack()
   const rearSuspension = createRearSuspension()
-  car.add(powertrain.root, coolingPack, rearSuspension)
-  const procedural = { harness, powertrain: powertrain.root, 'cooling-pack': coolingPack, 'rear-suspension': rearSuspension }
+  const crystal = car.getObjectByName('Workshop-part-crystal-shifter')
+  if (!crystal) throw new Error('Missing crystal shifter in the assembly model')
+  const crystalBounds = new THREE.Box3().setFromObject(crystal)
+  const crystalBase = crystalBounds.getCenter(new THREE.Vector3())
+  crystalBase.y = crystalBounds.min.y
+  car.worldToLocal(crystalBase)
+  const selector = new THREE.Mesh(new RoundedBoxGeometry(.174, .053, .143, 1, .009),
+    new THREE.MeshStandardMaterial({ color: 0x272d30, metalness: .34, roughness: .5 }))
+  selector.position.copy(crystalBase).y -= .042
+  selector.castShadow = selector.receiveShadow = true
+  const bezel = new THREE.Mesh(new THREE.RingGeometry(.022, .028, 32),
+    new THREE.MeshStandardMaterial({ color: 0xc3c6c2, metalness: .88, roughness: .20, envMapIntensity: 1.35 }))
+  bezel.rotation.x = -Math.PI / 2
+  bezel.position.y = .031
+  bezel.scale.y = 1.14
+  selector.add(bezel)
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(.014, .018, .032, 16),
+    new THREE.MeshStandardMaterial({ color: 0x9ca4a6, metalness: .86, roughness: .27 }))
+  stem.position.copy(crystalBase).y -= .006
+  car.add(powertrain.root, coolingPack, rearSuspension, selector, stem)
+  crystal.attach(stem)
+  const procedural = { harness, selector, powertrain: powertrain.root, 'cooling-pack': coolingPack, 'rear-suspension': rearSuspension }
   const tools = createOperationTools(car)
   const getPart = id => {
     const mesh = procedural[id] ?? car.getObjectByName(`Workshop-part-${id}`)
@@ -76,7 +97,23 @@ export function createBodyAssembly(car) {
   const panels = paintedPanels.map(getPart)
   const engineBay = createEngineBay(car, getPart('hood'), powertrain)
   const guides = new Set()
+  const projectors = new Set()
   const screen = new Set()
+  const crystalMaterial = new THREE.MeshPhysicalMaterial({
+    name: 'Orrefors crystal', color: 0xf5fbff, transmission: .94, thickness: .024, ior: 1.51,
+    roughness: .061, attenuationColor: 0xe6f6fe, attenuationDistance: .35,
+    envMapIntensity: 2.18, clearcoat: 1, clearcoatRoughness: .046,
+    emissive: 0xc7e7ff, emissiveIntensity: 0,
+  })
+  const frostedMaterial = new THREE.MeshStandardMaterial({
+    color: 0xc1d2d6, metalness: .18, roughness: .36, envMapIntensity: 1.44, emissive: 0xdcefff,
+    emissiveIntensity: .10,
+  })
+  const distantCrystalMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0xb9d1dd, metalness: .22, roughness: .17, envMapIntensity: 1.48,
+    clearcoat: .76, clearcoatRoughness: .09, emissive: 0xc7e7ff, emissiveIntensity: 0,
+  })
+  let crystalFacets
   const box = new THREE.Box3()
   const frontPoint = new THREE.Vector3(0, .74, 2.24)
   const fasciaIds = new Set(['grille', 'badge', 'front-bumper'])
@@ -86,19 +123,12 @@ export function createBodyAssembly(car) {
   const fluidsIndex = bodySteps.findIndex(step => step.id === 'fluid-service')
   const modules = bodySteps.map(step => {
     const approach = new THREE.Vector3(...step.approach)
-    if (['receive', 'marriage', 'electrical-test', 'screen-test', 'engine-bay', 'fluid-service'].includes(step.id)) {
+    if (['receive', 'marriage', 'lighting-finale', 'screen-test', 'engine-bay', 'fluid-service'].includes(step.id)) {
       const center = step.view === 'engine-bay' ? new THREE.Vector3(0, .78, 1.66) : frontPoint.clone()
       return { ...step, approach, center, side: 1 }
     }
     const mesh = getPart(step.id)
     const center = car.worldToLocal(box.setFromObject(mesh).getCenter(new THREE.Vector3()))
-    if (step.id === 'selector') {
-      const base = new THREE.Mesh(new RoundedBoxGeometry(.174, .056, .149, 1, .008),
-        new THREE.MeshStandardMaterial({ color: 0x272d30, metalness: .34, roughness: .5 }))
-      base.position.copy(center).add(new THREE.Vector3(0, -.069, 0))
-      car.add(base)
-      mesh.attach(base)
-    }
     mesh.traverse(part => {
       if (!part.isMesh) return
       const material = part.material
@@ -106,6 +136,15 @@ export function createBodyAssembly(car) {
         material.emissive.set(0xd7edff)
         material.emissiveIntensity = 0
         guides.add(material)
+      }
+      if (step.id.startsWith('headlamp-') && material.name === 'Workshop Headlamp emitter') {
+        material.emissive.set(0xe0efff)
+        material.emissiveIntensity = 0
+        projectors.add(material)
+      }
+      if (step.id === 'crystal-shifter' && material.name === 'Workshop Shifter crystal') {
+        crystalFacets = part
+        part.castShadow = false
       }
       if (step.id === 'display' && material.name === 'Workshop Console display') {
         material.emissive.set(0xc9e2ff)
@@ -122,7 +161,16 @@ export function createBodyAssembly(car) {
         [op, mountPoints({ id: step.id, center, side: Math.sign(center.x) || 1 }, op)])),
     }
   })
-  if (!guides.size || !screen.size) throw new Error('Missing illumination materials in the assembly model')
+  if (!guides.size || !projectors.size || !screen.size || !crystalFacets) {
+    throw new Error('Missing illumination or shifter materials in the assembly model')
+  }
+  crystalFacets.geometry.computeBoundingBox()
+  const crystalCenter = crystalFacets.geometry.boundingBox.getCenter(new THREE.Vector3())
+  const frostedInsert = new THREE.Mesh(crystalFacets.geometry, frostedMaterial)
+  frostedInsert.scale.set(.60, .76, .68)
+  frostedInsert.position.copy(crystalCenter).sub(crystalCenter.clone().multiply(frostedInsert.scale))
+  crystalFacets.add(frostedInsert)
+  const headlamps = createHeadlampFinale(car, guides, projectors)
   const display = modules.find(module => module.id === 'display')
   modules.find(module => module.id === 'screen-test').center.copy(display.center)
 
@@ -138,7 +186,7 @@ export function createBodyAssembly(car) {
   const eye = new THREE.Vector3()
   const eyeOffset = new THREE.Vector3()
   const localFocus = new THREE.Vector3()
-  let lit = -1
+  let screenLit = -1
 
   function fasciaOffset(module, distance) {
     if (module?.id === 'grille' || module?.id === 'badge') return .57
@@ -153,7 +201,7 @@ export function createBodyAssembly(car) {
     return state.travel
   }
 
-  function pose(index, state, working, power) {
+  function pose(index, state, working, screenPower, lampPower) {
     for (const panel of panels) panel.visible = index > 0
     const selected = modules[index]
     const operation = working ? selected?.operations[state.operationIndex] : null
@@ -184,6 +232,7 @@ export function createBodyAssembly(car) {
         module.mesh.position.y += .049 * (1 - state.actionProgress)
         if (operation === 'hook') module.mesh.rotation.x += .08 * (1 - state.actionProgress)
       }
+      if (current && operation === 'knob-lock') module.mesh.position.y += .009 * (1 - state.actionProgress)
     }
     const after = (station, id) => index > station ||
       (index === station && state.operationIndex > selected.operations.indexOf(id))
@@ -197,10 +246,17 @@ export function createBodyAssembly(car) {
       oil: after(fluidsIndex, 'oil-fill') ? 1 : operation === 'oil-fill' ? state.travel : 0,
       coolant: after(fluidsIndex, 'coolant-fill') ? 1 : operation === 'coolant-fill' ? state.travel : 0,
     })
-    if (power !== lit) {
-      lit = power
-      for (const guide of guides) guide.emissiveIntensity = power * 2.65
-      for (const material of screen) material.emissiveIntensity = power * .94
+    headlamps.pose(lampPower, screenPower > 0)
+    // Use transmission in the cabin close-ups and the simpler surface for the whole-car view.
+    const closeToCrystal = working && (selected?.view === 'shifter' || selected?.id === 'screen-test')
+    crystalFacets.material = closeToCrystal ? crystalMaterial : distantCrystalMaterial
+    frostedInsert.visible = closeToCrystal
+    if (screenPower !== screenLit) {
+      screenLit = screenPower
+      crystalMaterial.emissiveIntensity = screenPower * .22
+      distantCrystalMaterial.emissiveIntensity = screenPower * .18
+      frostedMaterial.emissiveIntensity = .10 + screenPower * .36
+      for (const material of screen) material.emissiveIntensity = screenPower * .94
     }
     marker.visible = Boolean(operation === 'place' && distance < .94 && selected?.mesh && selected.id !== 'powertrain')
     if (marker.visible) {
@@ -232,8 +288,8 @@ export function createBodyAssembly(car) {
 
   function view(index, state, yaw, reversed) {
     const module = modules[index]
-    const mode = module?.view ?? 'overview'
-    if (mode === 'overview') localFocus.set(0, .71, .22)
+    const mode = module?.view ?? 'showroom'
+    if (mode === 'showroom' || mode === 'overview') localFocus.set(0, .71, .22)
     else {
       const distance = placement(module, state)
       const carrier = fasciaOffset(module, distance)
@@ -250,7 +306,13 @@ export function createBodyAssembly(car) {
     }
     const side = (module?.side ?? 1) * (reversed ? -1 : 1)
     let fov = 39
-    if (mode === 'bench') {
+    if (mode === 'showroom') {
+      eyeOffset.set(side * 4.08, 1.26, 4.68)
+      fov = 34
+    } else if (mode === 'shifter') {
+      eyeOffset.set(side * .23, .20, -.28)
+      fov = 39
+    } else if (mode === 'bench') {
       eyeOffset.set(side * .73, .70, 1.88)
     } else if (mode === 'engine-bay') {
       if (operation?.startsWith('coolant-') && operation !== 'coolant-connect') {
@@ -264,8 +326,7 @@ export function createBodyAssembly(car) {
       fov = 44
     } else if (mode === 'front') {
       const close = module.id === 'badge' || module.id.startsWith('headlamp')
-      if (module.id === 'electrical-test') eyeOffset.set(side * .31, .37, 2.38)
-      else eyeOffset.set(side * (close ? .97 : 1.70), close ? .37 : .72, close ? 1.97 : 2.80)
+      eyeOffset.set(side * (close ? .97 : 1.70), close ? .37 : .72, close ? 1.97 : 2.80)
     } else if (mode === 'rear') {
       eyeOffset.set(side * 1.84, .64, -2.76)
     } else if (mode === 'dashboard') {
@@ -290,7 +351,7 @@ export function createBodyAssembly(car) {
     return { eye: car.localToWorld(eye), target: car.localToWorld(focus), fov }
   }
 
-  pose(0, { travel: 0, operationIndex: 0, fixed: [] }, false, 0)
+  pose(0, { travel: 0, operationIndex: 0, fixed: [] }, false, 0, 0)
   return {
     pose, view, projectFixture, powertrain: powertrain.root,
     resetPowertrain() {

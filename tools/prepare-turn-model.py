@@ -111,7 +111,7 @@ def assembly_part(obj):
     if name == "InfoTainment Screen":
         return "display", False
     if name.startswith("Shifterknob"):
-        return "selector", False
+        return "crystal-shifter", False
     if name == "CenterConsole":
         return "console", False
     if "Interior" in collections:
@@ -209,6 +209,9 @@ if detail:
         "lamp_atlas": make_material("Lamp internals", 0xFFFFFF, 1, .85),
         "lamp_lens": make_material("Clear lamp cover", 0xDCE6E9, .02, .10, alpha=.16, coat=.42),
         "light_guide": make_material("Daylight guide", 0x89979E, .10, .23, coat=.20),
+        "lamp_emitter": make_material("Headlamp emitter", 0x9DADB7, .18, .21, coat=.16),
+        "shifter_crystal": make_material("Shifter crystal", 0xF4FBFF, 0, .09),
+        "shifter_surround": make_material("Shifter surround", 0x222529, .45, .19, coat=.45),
         "turn_lens": make_material("Turn signal lens", 0xCFD8D4, .13, .19, alpha=.24),
         "gloss_black": make_material("Gloss black trim", 0x151719, .16, .24, coat=.25),
         "grille_metal": make_material("Grille chrome", 0xD4CCBE, .91, .19),
@@ -250,6 +253,12 @@ def material_key(obj, prior):
             return "front_paint"
         if obj.name == "Floor":
             return "body_floor"
+        if obj.name == "Shifterknob Crystal":
+            return "shifter_crystal"
+        if obj.name == "Shifterknob":
+            return "shifter_surround"
+        if obj.name == "Emitters Headlight":
+            return "lamp_emitter"
         if obj.name == "LowerGrille":
             return "lower_intake"
         if name in CABIN_MATERIALS:

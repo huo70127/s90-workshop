@@ -24,6 +24,7 @@ const operationHints = {
   hook: '先让挂钩扣住支点，再放低组件。',
   snap: '垂直压入，让卡舌扣住安装面。',
   hinge: '把门侧、车身侧的铰链合拢，确认转轴对齐。',
+  'knob-lock': '把挡杆压到定位肩，确认挡杆在底座上卡牢。',
   plug: '对着插座送入插头，给线束留下可操作的空间。',
   latch: '推动锁扣，确认插头已经锁到位。',
   seal: '沿玻璃开口铺一道连续的示意密封线。',
@@ -42,12 +43,14 @@ const operationHints = {
   'coolant-fill': '加注到模拟目标，观察膨胀壶中的液面升高。',
   'coolant-close': '装回膨胀壶盖，准备检查。',
   'fluid-check': '确认两个盖子已归位，并查看膨胀壶的模拟液面。',
-  power: '所有装配工位完成后再通电，检查两侧日行灯。',
+  'screen-power': '接通电源，检查中控屏和水晶挡杆的背光。',
+  'light-finale': '全车已经装好。点亮大灯，看看雷神之锤与主灯依次亮起。',
   verify: '观察当前部件的就位状态，再确认检查。',
 }
 
 const stationActions = {
   hook: ['挂入支点', 430], snap: ['压入卡舌', 280], hinge: ['合拢铰链', 430],
+  'knob-lock': ['卡紧挡杆', 340],
   'hood-release': ['解锁机盖', 260], 'hood-open': ['抬起机盖', 680], 'hood-close': ['关闭机盖', 680],
   'coolant-connect': ['接上冷却软管', 470], 'harness-connect': ['接上动力线束', 420],
   'oil-open': ['旋开机油盖', 420], 'oil-close': ['旋紧机油盖', 420],
@@ -86,6 +89,10 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
   const projected = new THREE.Vector3()
   const orbitArm = new THREE.Vector3()
   const orbitAxis = new THREE.Vector3()
+  const revealEye = new THREE.Vector3()
+  const revealTarget = new THREE.Vector3()
+  let revealFov = camera.fov
+  let reveal = 1
   const body = createBodyAssembly(car)
   let state = freshState()
   let rig
@@ -96,6 +103,7 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
   let bodyBlend = 1
   let bodyIndex = 0
   let operationState = freshOperation()
+  let screenPower = 0
   let lampPower = 0
   let clip = null
   let lastFrame
@@ -127,9 +135,9 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
     soundToggle.textContent = sound ? '声音开' : '声音关'
     side.setAttribute('aria-pressed', String(reversed))
     side.textContent = reversed ? '回到操作侧' : '查看反侧'
-    viewLabel.textContent = !active ? '车身预览' : bodyStage
-      ? (reversed ? '车身反侧' : '车身工位')
-      : (reversed ? '车底反侧' : '前副车架工位')
+    const showroom = bodyStage && (!work() || work().id === 'lighting-finale')
+    viewLabel.textContent = !active ? '车身预览' : showroom ? '整车展示' : bodyStage
+      ? (reversed ? '车身反侧' : '车身工位') : (reversed ? '车底反侧' : '前副车架工位')
   }
 
   function updateControls() {
@@ -161,10 +169,14 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
       } else {
         label = stationActions[op]?.[0] ?? {
           receive: '接收车身', plug: '插合插头', latch: '压下锁扣', seal: '铺设密封线',
-          marriage: '进入合装工位', power: '接通并试灯', verify: '确认检查', 'fluid-check': '确认盖口与液面',
+          marriage: '进入合装工位', 'screen-power': '接通中控电源', 'light-finale': '点亮大灯',
+          verify: '确认检查', 'fluid-check': '确认盖口与液面',
         }[op]
-        message = busy ? '操作中。' : op === 'verify' && part.id === 'screen-test' ? '中控屏已通电。'
-          : op === 'verify' && part.id === 'electrical-test' ? '左右日行灯已点亮。' : ''
+        if (op === 'light-finale') {
+          message = reveal < 1 ? '镜头正在拉回整车。' : busy ? '日行灯和大灯正在点亮。' : '全车装配及检查完成。'
+        } else {
+          message = busy ? '操作中。' : op === 'verify' && part.id === 'screen-test' ? '中控屏已通电。' : ''
+        }
       }
     } else if (complete) {
       label = '继续装配车身'
@@ -285,7 +297,9 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
     state = freshState()
     bodyIndex = 0
     operationState = freshOperation()
+    screenPower = 0
     lampPower = 0
+    reveal = 1
     bodyStage = true
     bodyBlend = 1
     elevationTarget = 0
@@ -298,7 +312,19 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
     bodyIndex++
     operationState = freshOperation()
     elevationTarget = 0
+    const presenting = work()?.id === 'lighting-finale'
+    if (presenting) {
+      revealEye.copy(eye)
+      revealTarget.copy(target)
+      revealFov = camera.fov
+      reveal = 0
+      reversed = false
+      yaw = yawTarget = 1.05
+      elevation = 0
+    }
+    if (presenting || !work()) updateToggles()
     renderControls()
+    if (presenting) animate(1120, value => { reveal = value }, updateControls)
   }
 
   function advanceOperation() {
@@ -387,15 +413,16 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
     nextAction = null
     if (!part) {
       guide.textContent = '可查看反侧或返回整车。'
-      inputs.innerHTML = '<ul class="assembly-checklist"><li>发动机、变速箱和底盘已合装</li><li>车轮已交叉紧固</li><li>机油与冷却液模拟加注完成</li><li>日行灯与中控屏已通过通电检查</li></ul>'
+      inputs.innerHTML = '<ul class="assembly-checklist"><li>发动机、变速箱和底盘已合装</li><li>车轮已交叉紧固</li><li>机油与冷却液模拟加注完成</li><li>中控屏已通电，日行灯及大灯已点亮</li></ul>'
       nextAction = reset
     } else {
       guide.textContent = operationHints[op]
       if (part.id === 'grille' && op === 'place') guide.textContent = '先把格栅装进支架上的保险杠，再将这套总成上车。'
       if (part.id === 'display' && op === 'plug') guide.textContent = '趁屏幕后方留有空间，先连好插头，再将屏幕送入仪表台。'
       if (part.id === 'selector' && op === 'place') guide.textContent = '把换挡选择器对准中控台底座。固定并接牢插头后，再装饰板。'
+      if (part.id === 'crystal-shifter' && op === 'place') guide.textContent = '把水晶挡杆沿轴线压到中控台，观察透明切面随角度改变的反光。'
       if (part.id.startsWith('seat-') && op === 'place') guide.textContent = '从门洞送入前座，把座椅导轨对准地板上的固定位置。'
-      if (part.id === 'screen-test') guide.textContent = '确认中控屏显示正常。'
+      if (part.id === 'screen-test' && op === 'verify') guide.textContent = '确认中控屏显示正常，随后查看整车。'
       if (part.id === 'powertrain' && op === 'place') guide.textContent = '发动机由支架托住，把变速箱沿钟形壳轴线送入，再固定连接面。'
       if (wheelOperation(op)) {
         nextAction = fastenWheel
@@ -416,10 +443,15 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
         }
       } else if (op === 'marriage') {
         nextAction = joinChassis
-      } else if (op === 'power') {
+      } else if (op === 'screen-power') {
         nextAction = () => {
           audio('check')
-          animate(640, value => { lampPower = value }, advanceOperation)
+          animate(530, value => { screenPower = value }, advanceOperation)
+        }
+      } else if (op === 'light-finale') {
+        nextAction = () => {
+          audio('tighten')
+          animate(1550, value => { lampPower = value }, advanceOperation)
         }
       } else if (op === 'plug' || op === 'latch' || op === 'seal') {
         nextAction = () => {
@@ -615,7 +647,7 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
       if (active && state.phase === 2) updateControls()
     }
 
-    body.pose(bodyIndex, operationState, active && bodyStage, lampPower)
+    body.pose(bodyIndex, operationState, active && bodyStage, screenPower, lampPower)
     const workView = rig.view(state, bolt, yaw)
     let workFov = workView.fov
     nextEye.copy(workView.eye)
@@ -631,6 +663,12 @@ export function connectAssembly({ canvas, scene, car, cradle, camera, refresh, f
       orbitAxis.crossVectors(orbitArm, THREE.Object3D.DEFAULT_UP).normalize()
       nextEye.copy(nextTarget).add(orbitArm.applyAxisAngle(orbitAxis, elevation))
       nextEye.y = Math.max(.075, nextEye.y)
+    }
+    if (reveal < 1) {
+      nextEye.lerp(revealEye, 1 - reveal)
+      nextEye.y += Math.sin(Math.PI * reveal) * .78
+      nextTarget.lerp(revealTarget, 1 - reveal)
+      workFov = mix(revealFov, workFov, reveal)
     }
     nextEye.lerp(displayEye, 1 - opening)
     nextTarget.lerp(displayTarget, 1 - opening)

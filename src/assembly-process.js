@@ -1,6 +1,7 @@
 const sources = {
   factory: ['沃尔沃大庆工厂', 'https://www.volvocars.com.cn/zh-cn/l/daqing_plant/'],
   selector: ['S90 换挡选择器维修公报', 'https://static.nhtsa.gov/odi/tsbs/2018/MC-10159062-9999.pdf'],
+  crystal: ['S90 Orrefors 水晶挡杆参考', 'https://www.volvocars.com/intl/media/images/108d715f55f244e49c58b33e00359c37/'],
   display: ['S90 中央显示屏说明', 'https://www.volvocars.com/en-ca/support/car/s90/19w46/article/8d5ce21f8c14b3a6c0a81f6f7f757087/16c8c292c7f4a3bec0a81f6f7f757087/afa34ca77ebe80dbc0a80151054891d4/'],
   seat: ['S90 前座导轨维修公报', 'https://static.nhtsa.gov/odi/tsbs/2019/MC-10158653-9999.pdf'],
   wheel: ['S90 车轮安装说明', 'https://www.volvocars.com/uk/support/car/s90/article/12882562937910ddc0a8015168e0d715/'],
@@ -20,8 +21,9 @@ const rows = [
   ['cabin-liner', '舱内地毯与饰件', '内饰与电气', [0, .22, -.08], 'cabin', ['place', 'clip']],
   ['cockpit', '仪表台总成', '内饰与电气', [0, .30, .30], 'cabin', ['place', 'screw']],
   ['display', '中控屏', '内饰与电气', [0, .02, -.26], 'dashboard', ['plug', 'latch', 'place', 'screw'], 'display'],
-  ['selector', '换挡选择器与挡把', '内饰与电气', [0, .23, -.04], 'console', ['place', 'screw', 'plug', 'latch'], 'selector'],
+  ['selector', '换挡选择器底座', '内饰与电气', [0, .23, -.04], 'console', ['place', 'screw', 'plug', 'latch'], 'selector'],
   ['console', '中控台饰板', '内饰与电气', [0, .22, -.07], 'console', ['place', 'clip']],
+  ['crystal-shifter', 'Orrefors 水晶挡杆', '内饰与电气', [0, .092, -.014], 'shifter', ['place', 'knob-lock'], 'crystal'],
   ['roof', '天窗组件', '内饰与电气', [0, .25, -.08], 'cabin', ['place', 'screw']],
   ['glass', '前风挡玻璃', '内饰与电气', [0, .32, .09], 'cabin', ['seal', 'place', 'verify']],
   ['rear-glass', '后风挡与固定侧窗', '内饰与电气', [0, .25, -.13], 'cabin', ['seal', 'place', 'verify']],
@@ -54,8 +56,8 @@ const rows = [
   ['wheel-rr', '右后车轮', '车门与车轮', [-.52, 0, 0], 'wheel', ['place', 'wheel-start', 'wheel'], 'wheel'],
   ['fluid-service', '机油与冷却液加注', '油液与下线检查', [0, 0, 0], 'engine-bay',
     ['hood-release', 'hood-open', 'oil-open', 'oil-fill', 'oil-close', 'coolant-open', 'coolant-fill', 'coolant-close', 'fluid-check', 'hood-close'], 'fluids'],
-  ['electrical-test', '通电与试灯', '下线检查', [0, 0, 0], 'front', ['power', 'verify']],
-  ['screen-test', '中控屏检查', '下线检查', [0, 0, 0], 'dashboard', ['verify'], 'display'],
+  ['screen-test', '中控屏检查', '下线检查', [0, 0, 0], 'dashboard', ['screen-power', 'verify'], 'display'],
+  ['lighting-finale', '整车点灯', '下线检查', [0, 0, 0], 'showroom', ['light-finale']],
 ]
 
 export const bodySteps = rows.map(([id, label, section, approach, view, operations, source]) => ({
